@@ -1,0 +1,224 @@
+package com.example.ruralroute.app
+
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
+import com.example.ruralroute.app.data.AddressEntity
+import com.example.ruralroute.app.data.AddressRepository
+import com.example.ruralroute.app.data.AppDatabase
+import com.example.ruralroute.app.data.RouteRepository
+import com.example.ruralroute.app.ui.AddressArchiveScreen
+import com.example.ruralroute.app.ui.MapTestScreen
+import com.example.ruralroute.app.ui.RouteScreen
+import com.example.ruralroute.app.ui.theme.RuralRouteTheme
+import com.google.android.libraries.places.api.Places
+import com.google.android.libraries.places.api.net.PlacesClient
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var addressViewModel: AddressViewModel
+    private lateinit var routeViewModel: RouteViewModel
+
+    private var placesClient: PlacesClient? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        // Inizializza Google Places usando la stessa chiave
+        // già configurata per Google Maps nel Manifest.
+        val appInfo = packageManager.getApplicationInfo(
+            packageName,
+            PackageManager.GET_META_DATA
+        )
+
+        val apiKey = appInfo.metaData
+            ?.getString("com.google.android.geo.API_KEY")
+            .orEmpty()
+
+        if (apiKey.isNotBlank()) {
+            if (!Places.isInitialized()) {
+                Places.initializeWithNewPlacesApiEnabled(
+                    applicationContext,
+                    apiKey
+                )
+            }
+
+            placesClient = Places.createClient(applicationContext)
+        }
+
+        val database = AppDatabase.getDatabase(applicationContext)
+
+        val addressRepository = AddressRepository(database.addressDao())
+        val routeRepository = RouteRepository(database.routeDao())
+
+        addressViewModel = ViewModelProvider(
+            this,
+            AddressViewModelFactory(addressRepository)
+        )[AddressViewModel::class.java]
+
+        routeViewModel = ViewModelProvider(
+            this,
+            RouteViewModelFactory(routeRepository)
+        )[RouteViewModel::class.java]
+
+        setContent {
+            RuralRouteTheme {
+                var currentScreen by remember {
+                    mutableStateOf("home")
+                }
+
+                var addressForMap by remember {
+                    mutableStateOf<AddressEntity?>(null)
+                }
+
+                when (currentScreen) {
+                    "home" -> HomeScreen(
+                        onNewRoute = {
+                            routeViewModel.closeRoute()
+                            currentScreen = "routes"
+                        },
+                        onArchive = {
+                            currentScreen = "archive"
+                        },
+                        onSettings = { }
+                    )
+
+                    "routes" -> RouteScreen(
+                        addressViewModel = addressViewModel,
+                        routeViewModel = routeViewModel,
+                        placesClient = placesClient,
+                        onBack = {
+                            currentScreen = "home"
+                        }
+                    )
+
+                    "archive" -> AddressArchiveScreen(
+                        viewModel = addressViewModel,
+                        onBack = {
+                            currentScreen = "home"
+                        },
+                        onShowOnMap = { address ->
+                            addressForMap = address
+                            currentScreen = "map"
+                        }
+                    )
+
+                    "map" -> MapTestScreen(
+                        onBack = {
+                            if (addressForMap != null) {
+                                currentScreen = "archive"
+                                addressForMap = null
+                            } else {
+                                currentScreen = "home"
+                            }
+                        },
+                        viewModel = addressViewModel,
+                        addressToUpdate = addressForMap,
+                        onAddressLocationUpdated = {
+                            addressForMap = null
+                            currentScreen = "archive"
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(
+    onNewRoute: () -> Unit,
+    onArchive: () -> Unit,
+    onSettings: () -> Unit
+) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize()
+    ) { padding ->
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(45.dp))
+
+            Text(
+                text = "RuralRoute",
+                fontSize = 32.sp,
+                style = MaterialTheme.typography.headlineLarge
+            )
+
+            Text(
+                text = "Il tuo assistente per le consegne",
+                style = MaterialTheme.typography.bodyMedium
+            )
+
+            Spacer(modifier = Modifier.height(55.dp))
+
+            HomeButton(
+                title = "Nuovo giro",
+                description = "Inizia un nuovo percorso",
+                onClick = onNewRoute
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            HomeButton(
+                title = "Archivio indirizzi",
+                description = "Consulta le posizioni salvate",
+                onClick = onArchive
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            HomeButton(
+                title = "Impostazioni",
+                description = "Configura l'applicazione",
+                onClick = onSettings
+            )
+        }
+    }
+}
+
+@Composable
+fun HomeButton(
+    title: String,
+    description: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}

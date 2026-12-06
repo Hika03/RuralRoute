@@ -1,0 +1,788 @@
+package com.example.ruralroute.app.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.ruralroute.app.AddressViewModel
+import com.example.ruralroute.app.RouteViewModel
+import com.example.ruralroute.app.data.AddressEntity
+import com.example.ruralroute.app.data.RouteStopEntity
+import com.google.android.libraries.places.api.model.AutocompletePrediction
+import com.google.android.libraries.places.api.model.AutocompleteSessionToken
+import com.google.android.libraries.places.api.model.Place
+import com.google.android.libraries.places.api.net.FetchPlaceRequest
+import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
+import com.google.android.libraries.places.api.net.PlacesClient
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+private data class ParsedAddress(
+    val street: String,
+    val houseNumber: String,
+    val municipality: String
+)
+
+private fun parseAddress(raw: String): ParsedAddress {
+    val parts = raw.split(',').map { it.trim() }.filter { it.isNotBlank() }
+    var first = parts.firstOrNull().orEmpty()
+    var municipality = parts.getOrNull(1).orEmpty()
+
+    // Supporta anche la dettatura "Via Roma, 12, Alife".
+    if (parts.size >= 3 && parts[1].matches(Regex("\\d+[a-zA-Z]?(?:/\\w+)?"))) {
+        first = "$first ${parts[1]}"
+        municipality = parts[2]
+    }
+
+    // Supporta la dettatura senza virgole: "Via Chianca 5 Teverola".
+    if (municipality.isBlank()) {
+        val freeForm = Regex("^(.*?\\s+\\d+[a-zA-Z]?(?:/\\w+)?)\\s+(.+)$").find(first)
+        if (freeForm != null) {
+            first = freeForm.groupValues[1].trim()
+            municipality = freeForm.groupValues[2].trim()
+        }
+    }
+
+    val numberMatch = Regex("\\s+(\\d+[a-zA-Z]?(?:/\\w+)?)$").find(first)
+    val number = numberMatch?.groupValues?.get(1).orEmpty()
+    val street = if (numberMatch != null) {
+        first.substring(0, numberMatch.range.first).trim()
+    } else {
+        first.trim()
+    }
+
+    return ParsedAddress(street, number, municipality)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RouteScreen(
+    addressViewModel: AddressViewModel,
+    routeViewModel: RouteViewModel,
+    placesClient: PlacesClient?,
+    onBack: () -> Unit
+) {
+    val routes by routeViewModel.routes.collectAsState()
+    val addresses by addressViewModel.addresses.collectAsState()
+    val activeRouteId = routeViewModel.activeRouteId
+    var routeName by remember { mutableStateOf("") }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(if (activeRouteId == null) "I miei giri" else "Inserimento fermate")
+                },
+                navigationIcon = {
+                    TextButton(onClick = {
+                        if (activeRouteId != null) routeViewModel.closeRoute() else onBack()
+                    }) { Text("Indietro") }
+                }
+            )
+        }
+    ) { padding ->
+        if (activeRouteId == null) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
+            ) {
+                OutlinedTextField(
+                    value = routeName,
+                    onValueChange = { routeName = it },
+                    label = { Text("Nome del giro") },
+                    placeholder = { Text("Es. Giro 6 dicembre") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { routeViewModel.createRoute(routeName); routeName = "" },
+                    enabled = routeName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Crea nuovo giro") }
+                Spacer(Modifier.height(20.dp))
+                Text("Giri salvati", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+                if (routes.isEmpty()) {
+                    Text("Non hai ancora creato nessun giro.")
+                } else {
+                    LazyColumn {
+                        items(routes, key = { it.id }) { route ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                onClick = { routeViewModel.openRoute(route.id) }
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(route.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        if (route.isConfirmed) "Percorso confermato"
+                                        else if (route.isOptimized) "Percorso ottimizzato"
+                                        else "Da completare"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            RouteStopsContent(
+                routeId = activeRouteId,
+                routeViewModel = routeViewModel,
+                addresses = addresses,
+                placesClient = placesClient,
+                modifier = Modifier.fillMaxSize().padding(padding)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RouteStopsContent(
+    routeId: Long,
+    routeViewModel: RouteViewModel,
+    addresses: List<AddressEntity>,
+    placesClient: PlacesClient?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
+
+    var addressInput by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var packageCount by remember { mutableStateOf("1") }
+    var selectedAddressId by remember { mutableStateOf<Long?>(null) }
+    var selectedStopId by remember { mutableStateOf<Long?>(null) }
+    var message by remember { mutableStateOf("") }
+    var googlePredictions by remember { mutableStateOf<List<AutocompletePrediction>>(emptyList()) }
+    var isGoogleSearching by remember { mutableStateOf(false) }
+    var requestSequence by remember { mutableIntStateOf(0) }
+    var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
+    var stopInDetails by remember { mutableStateOf<RouteStopEntity?>(null) }
+
+    val parsed = remember(addressInput) { parseAddress(addressInput) }
+
+    fun clearFields() {
+        addressInput = ""
+        notes = ""
+        packageCount = "1"
+        selectedAddressId = null
+        selectedStopId = null
+        googlePredictions = emptyList()
+    }
+
+    fun selectStopForPackageUpdate(stop: RouteStopEntity) {
+        selectedStopId = stop.id
+        selectedAddressId = stop.addressId
+        addressInput = "${stop.street} ${stop.houseNumber}, ${stop.municipality}"
+        notes = stop.notes
+        packageCount = stop.packageCount.toString()
+        message = "Fermata ${stop.insertionNumber} selezionata: ${stop.packageCount} pacchi. Modifica il totale e conferma."
+    }
+
+    fun addResolvedAddress(
+        street: String,
+        number: String,
+        municipality: String,
+        latitude: Double?,
+        longitude: Double?,
+        source: String
+    ) {
+        if (street.isBlank() || municipality.isBlank()) {
+            message = "Indirizzo incompleto: inserisci almeno strada e comune. Il civico può essere assente."
+            return
+        }
+
+        routeViewModel.findStop(street, number, municipality) { existing ->
+            if (existing != null) {
+                selectStopForPackageUpdate(existing)
+                message = "Questo civico è già presente: fermata ${existing.insertionNumber}. Puoi aggiornare il totale dei pacchi."
+            } else {
+                routeViewModel.addStop(
+                    addressId = null,
+                    recipientName = "",
+                    street = street,
+                    houseNumber = number,
+                    municipality = municipality,
+                    latitude = latitude,
+                    longitude = longitude,
+                    notes = notes,
+                    packageCount = packageCount.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                )
+                message = "$source aggiunto al giro. Non è stato salvato nell'archivio permanente."
+                clearFields()
+            }
+        }
+    }
+
+    // Ricerca automatica Google: attende che l'utente finisca di digitare.
+    LaunchedEffect(addressInput, placesClient) {
+        val query = addressInput.trim()
+        requestSequence += 1
+        val thisRequest = requestSequence
+        googlePredictions = emptyList()
+        if (query.length < 3 || placesClient == null || selectedStopId != null) {
+            isGoogleSearching = false
+            return@LaunchedEffect
+        }
+
+        delay(500)
+        isGoogleSearching = true
+        val request = FindAutocompletePredictionsRequest.builder()
+            .setQuery(query)
+            .setCountries(listOf("IT"))
+            .setRegionCode("IT")
+            .setSessionToken(sessionToken)
+            .build()
+
+        placesClient.findAutocompletePredictions(request)
+            .addOnSuccessListener { response ->
+                if (thisRequest == requestSequence && addressInput.trim() == query) {
+                    googlePredictions = response.autocompletePredictions.take(6)
+                    isGoogleSearching = false
+                }
+            }
+            .addOnFailureListener { error ->
+                if (thisRequest == requestSequence) {
+                    googlePredictions = emptyList()
+                    isGoogleSearching = false
+                    message = "Ricerca Google non disponibile: ${error.localizedMessage ?: "errore"}"
+                }
+            }
+    }
+
+    fun selectGooglePrediction(prediction: AutocompletePrediction) {
+        val client = placesClient ?: return
+        val tokenForSelection = sessionToken
+        googlePredictions = emptyList()
+        message = "Recupero i dettagli dell'indirizzo Google..."
+        val fields = listOf(
+            Place.Field.FORMATTED_ADDRESS,
+            Place.Field.ADDRESS_COMPONENTS,
+            Place.Field.LOCATION
+        )
+        val request = FetchPlaceRequest.builder(prediction.placeId, fields)
+            .setSessionToken(tokenForSelection)
+            .build()
+
+        client.fetchPlace(request)
+            .addOnSuccessListener { response ->
+                val components = response.place.addressComponents?.asList().orEmpty()
+                fun component(type: String): String =
+                    components.firstOrNull { type in it.types }?.name.orEmpty()
+
+                val googleStreet = component("route")
+                val googleNumber = component("street_number")
+                val googleMunicipality = component("locality")
+                    .ifBlank { component("postal_town") }
+                    .ifBlank { component("administrative_area_level_3") }
+                    .ifBlank { component("administrative_area_level_2") }
+
+                val typedAddress = parseAddress(addressInput)
+                val predictionAddress = parseAddress(prediction.getFullText(null).toString())
+
+                val street = googleStreet
+                    .ifBlank { typedAddress.street }
+                    .ifBlank { predictionAddress.street }
+                val number = googleNumber
+                    .ifBlank { typedAddress.houseNumber }
+                    .ifBlank { predictionAddress.houseNumber }
+                val municipality = googleMunicipality
+                    .ifBlank { typedAddress.municipality }
+                    .ifBlank { predictionAddress.municipality }
+
+                val location = response.place.location
+                val googleAddressIsPrecise =
+                    googleStreet.isNotBlank() &&
+                    googleNumber.isNotBlank() &&
+                    googleMunicipality.isNotBlank()
+
+                sessionToken = AutocompleteSessionToken.newInstance()
+
+                if (street.isBlank() || municipality.isBlank()) {
+                    message = "Google non ha trovato un indirizzo preciso. Puoi comunque aggiungere la fermata manualmente: controlla strada e comune nel campo."
+                } else {
+                    addressInput = listOf(street, number, municipality)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+
+                    addResolvedAddress(
+                        street,
+                        number,
+                        municipality,
+                        if (googleAddressIsPrecise) location?.latitude else null,
+                        if (googleAddressIsPrecise) location?.longitude else null,
+                        if (googleAddressIsPrecise) "Indirizzo Google" else "Indirizzo aggiunto (coordinate da verificare)"
+                    )
+                }
+            }
+            .addOnFailureListener { error ->
+                message = "Errore nel recupero dei dettagli Google: ${error.localizedMessage ?: "errore sconosciuto"}"
+            }
+    }
+
+    val archiveSuggestions = remember(addresses, parsed, addressInput) {
+        if (addressInput.trim().length < 3) emptyList() else {
+            addresses.map { address ->
+                val streetMatch = parsed.street.isNotBlank() &&
+                    (address.street.contains(parsed.street, true) || parsed.street.contains(address.street, true))
+                val numberMatch = parsed.houseNumber.isNotBlank() &&
+                    address.houseNumber.orEmpty().equals(parsed.houseNumber, true)
+                val municipalityMatch = parsed.municipality.isBlank() ||
+                    address.municipality.contains(parsed.municipality, true)
+                val broadMatch = address.street.contains(addressInput.trim(), true) ||
+                    address.municipality.contains(addressInput.trim(), true)
+                val score = when {
+                    streetMatch && numberMatch && municipalityMatch -> 100
+                    streetMatch && municipalityMatch -> 80
+                    streetMatch -> 55
+                    broadMatch -> 30
+                    else -> 0
+                }
+                address to score
+            }.filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .take(5)
+                .map { it.first }
+        }
+    }
+
+    val stopSuggestions = remember(stops, parsed, addressInput) {
+        if (addressInput.trim().length < 3) emptyList() else {
+            stops.map { stop ->
+                val streetMatch = parsed.street.isNotBlank() &&
+                    (stop.street.contains(parsed.street, true) || parsed.street.contains(stop.street, true))
+                val numberMatch = parsed.houseNumber.isNotBlank() && stop.houseNumber.equals(parsed.houseNumber, true)
+                val municipalityMatch = parsed.municipality.isBlank() || stop.municipality.contains(parsed.municipality, true)
+                val score = when {
+                    streetMatch && numberMatch && municipalityMatch -> 100
+                    streetMatch && municipalityMatch -> 80
+                    streetMatch -> 50
+                    else -> 0
+                }
+                stop to score
+            }.filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .take(5)
+                .map { it.first }
+        }
+    }
+
+    fun selectArchiveAddress(address: AddressEntity) {
+        val typedNumber = parsed.houseNumber.trim()
+        val typedMunicipality = parsed.municipality.trim()
+        val exactNumber = typedNumber.isNotBlank() && typedNumber.equals(address.houseNumber.orEmpty().trim(), true)
+        val exactMunicipality = typedMunicipality.isNotBlank() && typedMunicipality.equals(address.municipality.trim(), true)
+
+        if (!exactNumber) {
+            message = "La strada corrisponde, ma il civico digitato è diverso o mancante. Non riutilizzo le coordinate di un altro civico."
+            return
+        }
+        if (!exactMunicipality) {
+            message = "Specifica il comune esatto. Le coordinate archiviate vengono riutilizzate solo con strada, civico e comune corrispondenti."
+            return
+        }
+
+        routeViewModel.findStop(address.street, address.houseNumber.orEmpty(), address.municipality) { existing ->
+            if (existing != null) {
+                selectStopForPackageUpdate(existing)
+                message = "Fermata ${existing.insertionNumber} già presente. Puoi aggiornare il totale dei pacchi."
+            } else {
+                routeViewModel.addStop(
+                    addressId = address.id,
+                    recipientName = "",
+                    street = address.street,
+                    houseNumber = address.houseNumber.orEmpty(),
+                    municipality = address.municipality,
+                    latitude = address.latitude,
+                    longitude = address.longitude,
+                    notes = address.notes,
+                    packageCount = 1
+                )
+                message = "Indirizzo dell'archivio aggiunto al giro con le coordinate salvate."
+                clearFields()
+            }
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spokenText = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spokenText.isNullOrBlank()) {
+                addressInput = spokenText.trim()
+                selectedAddressId = null
+                selectedStopId = null
+                packageCount = "1"
+                message = "Indirizzo dettato. Ricerca automatica in corso: controlla i risultati Google e quelli dell'archivio."
+            }
+        }
+    }
+
+    Column(modifier = modifier.padding(12.dp)) {
+        Text("Inserisci un indirizzo alla volta", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+
+        Column(
+            modifier = Modifier.weight(0.58f).fillMaxWidth().verticalScroll(rememberScrollState())
+        ) {
+            OutlinedTextField(
+                value = addressInput,
+                onValueChange = {
+                    addressInput = it
+                    selectedAddressId = null
+                    selectedStopId = null
+                    message = ""
+                },
+                label = { Text("Indirizzo completo") },
+                placeholder = { Text("Es. Via Salzano 28, Alife") },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.ITALIAN.toLanguageTag())
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Detta via, numero civico e comune")
+                        }
+                        speechLauncher.launch(intent)
+                    }) { Text("🎙") }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { clearFields(); message = "" }) { Text("Pulisci") }
+            }
+
+            if (isGoogleSearching) {
+                Text("Ricerca automatica su Google Places…", style = MaterialTheme.typography.bodySmall)
+            }
+            if (googlePredictions.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("RISULTATI GOOGLE", style = MaterialTheme.typography.labelLarge)
+                googlePredictions.forEach { prediction ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        onClick = { selectGooglePrediction(prediction) }
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(prediction.getPrimaryText(null).toString(), style = MaterialTheme.typography.titleSmall)
+                            Text(prediction.getSecondaryText(null).toString(), style = MaterialTheme.typography.bodySmall)
+                            Text("Google Places", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
+            if (archiveSuggestions.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("ARCHIVIO LOCALE", style = MaterialTheme.typography.labelLarge)
+                archiveSuggestions.forEach { address ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        onClick = { selectArchiveAddress(address) }
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("${address.street} ${address.houseNumber.orEmpty()}", style = MaterialTheme.typography.titleSmall)
+                            Text(address.municipality, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (address.isGpsVerified) "Archivio · GPS verificato" else "Archivio · GPS non verificato",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (stopSuggestions.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("GIÀ PRESENTI IN QUESTO GIRO", style = MaterialTheme.typography.labelLarge)
+                stopSuggestions.forEach { stop ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        onClick = { selectStopForPackageUpdate(stop) }
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("Fermata ${stop.insertionNumber} · ${stop.street} ${stop.houseNumber}", style = MaterialTheme.typography.titleSmall)
+                            Text("${stop.municipality} · ${stop.packageCount} pacchi", style = MaterialTheme.typography.bodySmall)
+                            Text("Seleziona per aggiornare il totale", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("Note e pacchi", style = MaterialTheme.typography.labelLarge)
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Note della fermata") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = packageCount,
+                        onValueChange = { packageCount = it.filter(Char::isDigit) },
+                        label = { Text("Numero pacchi") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            if (selectedStopId != null) {
+                Button(
+                    onClick = {
+                        val stop = stops.firstOrNull { it.id == selectedStopId }
+                        if (stop != null) {
+                            routeViewModel.updateStop(stop.copy(
+                                recipientName = "",
+                                notes = notes,
+                                packageCount = packageCount.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                            ))
+                            message = "Fermata ${stop.insertionNumber} aggiornata."
+                            clearFields()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Aggiorna fermata selezionata") }
+            } else {
+                Button(
+                    onClick = {
+                        val count = packageCount.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                        if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
+                            message = "Inserisci almeno strada e comune. Il civico può essere assente."
+                        } else {
+                            routeViewModel.findStop(parsed.street, parsed.houseNumber, parsed.municipality) { existing ->
+                                if (existing != null) {
+                                    routeViewModel.updateStop(existing.copy(
+                                        recipientName = "",
+                                        notes = notes,
+                                        packageCount = count
+                                    ))
+                                    message = "Fermata ${existing.insertionNumber} aggiornata: $count pacchi."
+                                } else {
+                                    routeViewModel.addStop(
+                                        addressId = null,
+                                        recipientName = "",
+                                        street = parsed.street,
+                                        houseNumber = parsed.houseNumber,
+                                        municipality = parsed.municipality,
+                                        latitude = null,
+                                        longitude = null,
+                                        notes = notes,
+                                        packageCount = count
+                                    )
+                                    message = "Nuova fermata aggiunta al giro. Non è stata salvata nell'archivio permanente."
+                                }
+                                clearFields()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Aggiungi fermata manualmente") }
+            }
+            if (message.isNotBlank()) {
+                Text(message, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp))
+            }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 7.dp))
+        Text(
+            "Fermate: ${stops.size} · Pacchi: ${stops.sumOf { it.packageCount }}",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
+        LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
+            items(stops, key = { it.id }) { stop ->
+                StopRow(stop = stop, onClick = { stopInDetails = stop })
+            }
+        }
+    }
+
+    stopInDetails?.let { stop ->
+        StopDetailsDialog(
+            stop = stop,
+            onDismiss = { stopInDetails = null },
+            onSave = { updated ->
+                routeViewModel.updateStop(updated)
+                stopInDetails = null
+            },
+            onDelete = {
+                routeViewModel.deleteStop(stop)
+                stopInDetails = null
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StopDetailsDialog(
+    stop: RouteStopEntity,
+    onDismiss: () -> Unit,
+    onSave: (RouteStopEntity) -> Unit,
+    onDelete: () -> Unit
+) {
+    val context = LocalContext.current
+    var street by remember(stop.id) { mutableStateOf(stop.street) }
+    var number by remember(stop.id) { mutableStateOf(stop.houseNumber) }
+    var municipality by remember(stop.id) { mutableStateOf(stop.municipality) }
+    var notes by remember(stop.id) { mutableStateOf(stop.notes) }
+    var count by remember(stop.id) { mutableStateOf(stop.packageCount.toString()) }
+    var outcome by remember(stop.id) { mutableStateOf(stop.deliveryOutcome.ifBlank { "Da consegnare" }) }
+    var outcomeMenu by remember { mutableStateOf(false) }
+    val outcomes = listOf("Da consegnare", "Consegnato", "Assente", "Indirizzo errato", "Non consegnabile", "Da riprovare")
+    val scroll = rememberScrollState()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fermata ${stop.insertionNumber}") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    "Numero inserimento: ${stop.insertionNumber}" +
+                        (stop.navigationNumber?.let { " · Numero navigazione: $it" } ?: " · Non ancora assegnata alla navigazione"),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(street, { street = it }, label = { Text("Via / strada") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(number, { number = it }, label = { Text("Numero civico") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(municipality, { municipality = it }, label = { Text("Comune") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text("$count pacchi", style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(
+                            notes,
+                            { notes = it },
+                            label = { Text("Note della fermata") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            count,
+                            { count = it.filter(Char::isDigit) },
+                            label = { Text("Numero pacchi") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                }
+                ExposedDropdownMenuBox(expanded = outcomeMenu, onExpandedChange = { outcomeMenu = !outcomeMenu }) {
+                    OutlinedTextField(
+                        value = outcome,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Esito consegna") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = outcomeMenu) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = outcomeMenu, onDismissRequest = { outcomeMenu = false }) {
+                        outcomes.forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = { outcome = option; outcomeMenu = false })
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val query = Uri.encode("$street $number, $municipality")
+                        val uri = if (stop.latitude != null && stop.longitude != null) {
+                            Uri.parse("geo:${stop.latitude},${stop.longitude}?q=${stop.latitude},${stop.longitude}($query)")
+                        } else {
+                            Uri.parse("geo:0,0?q=$query")
+                        }
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (stop.latitude != null && stop.longitude != null) "Mostra posizione salvata sulla mappa" else "Cerca indirizzo sulla mappa") }
+                if (stop.latitude != null && stop.longitude != null) {
+                    Text("Coordinate: ${stop.latitude}, ${stop.longitude}", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("Questa fermata non ha ancora coordinate salvate.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val addressChanged = street.trim() != stop.street.trim() ||
+                    number.trim() != stop.houseNumber.trim() ||
+                    municipality.trim() != stop.municipality.trim()
+                onSave(stop.copy(
+                    recipientName = "",
+                    street = street.trim(),
+                    houseNumber = number.trim(),
+                    municipality = municipality.trim(),
+                    notes = notes,
+                    packageCount = count.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                    addressId = if (addressChanged) null else stop.addressId,
+                    latitude = if (addressChanged) null else stop.latitude,
+                    longitude = if (addressChanged) null else stop.longitude,
+                    isDelivered = outcome == "Consegnato",
+                    deliveryOutcome = outcome
+                ))
+            }) { Text("Salva modifiche") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) { Text("Elimina") }
+                TextButton(onClick = onDismiss) { Text("Chiudi") }
+            }
+        }
+    )
+}
+
+@Composable
+private fun StopRow(
+    stop: RouteStopEntity,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        shape = RoundedCornerShape(12.dp),
+        onClick = onClick
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(
+                "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text("${stop.municipality} · ${stop.packageCount} pacchi")
+            if (stop.notes.isNotBlank()) Text("Note: ${stop.notes}", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Inserimento ${stop.insertionNumber}" +
+                    (stop.navigationNumber?.let { " · Navigazione $it" } ?: " · Navigazione non assegnata"),
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (stop.deliveryOutcome.isNotBlank()) {
+                Text("Esito: ${stop.deliveryOutcome}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
