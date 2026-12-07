@@ -19,17 +19,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.ruralroute.app.data.DeliveryRouteEntity
+import com.example.ruralroute.app.data.PriorityCircleEntity
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.rememberCameraPositionState
@@ -687,6 +690,9 @@ private fun RouteMapPanel(
         LocationServices.getFusedLocationProviderClient(context)
     }
     var message by remember { mutableStateOf("") }
+    var isAddingPriorityCircle by remember(routeId) { mutableStateOf(false) }
+    var circleRadius by remember(routeId) { mutableFloatStateOf(500f) }
+    val circles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
 
     val startPoint = if (route?.startLatitude != null && route.startLongitude != null) {
         LatLng(route.startLatitude, route.startLongitude)
@@ -779,10 +785,40 @@ private fun RouteMapPanel(
             modifier = Modifier.fillMaxWidth().height(180.dp),
             cameraPositionState = cameraPositionState,
             onMapClick = { point ->
-                routeViewModel.setStartLocation(point.latitude, point.longitude)
-                message = "Punto di partenza scelto manualmente."
+                if (isAddingPriorityCircle) {
+                    val nextPriority = (circles.maxOfOrNull { it.priority } ?: 0) + 1
+                    routeViewModel.addCircle(
+                        PriorityCircleEntity(
+                            routeId = routeId,
+                            priority = nextPriority,
+                            centerLatitude = point.latitude,
+                            centerLongitude = point.longitude,
+                            radiusMeters = circleRadius.toDouble()
+                        )
+                    )
+                    isAddingPriorityCircle = false
+                    message = "Area prioritaria $nextPriority aggiunta."
+                } else {
+                    routeViewModel.setStartLocation(point.latitude, point.longitude)
+                    message = "Punto di partenza scelto manualmente."
+                }
             }
         ) {
+            circles.forEach { circle ->
+                Circle(
+                    center = LatLng(circle.centerLatitude, circle.centerLongitude),
+                    radius = circle.radiusMeters,
+                    strokeColor = Color(0xFF1565C0),
+                    fillColor = Color(0x221565C0),
+                    strokeWidth = 2f
+                )
+                Marker(
+                    state = rememberUpdatedMarkerState(
+                        position = LatLng(circle.centerLatitude, circle.centerLongitude)
+                    ),
+                    title = "Priorità ${circle.priority} · ${circle.radiusMeters.toInt()} m"
+                )
+            }
             if (route?.startLatitude != null && route.startLongitude != null) {
                 Marker(
                     state = rememberUpdatedMarkerState(
@@ -812,6 +848,36 @@ private fun RouteMapPanel(
             )
             TextButton(onClick = { requestGps() }) {
                 Text("La mia posizione")
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                isAddingPriorityCircle = !isAddingPriorityCircle
+                message = if (isAddingPriorityCircle) "Tocca la mappa per posizionare l'area." else ""
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (isAddingPriorityCircle) "Annulla area prioritaria" else "Aggiungi area prioritaria")
+        }
+        if (isAddingPriorityCircle) {
+            Text("Tocca la mappa per posizionare il centro dell'area.")
+            Text("Raggio: ${circleRadius.toInt()} m")
+            Slider(
+                value = circleRadius,
+                onValueChange = { circleRadius = it },
+                valueRange = 100f..2000f
+            )
+        }
+        circles.sortedBy { it.priority }.forEach { circle ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Priorità ${circle.priority} · raggio ${circle.radiusMeters.toInt()} m")
+                TextButton(onClick = {
+                    routeViewModel.deleteCircle(circle)
+                    message = "Area prioritaria ${circle.priority} eliminata."
+                }) { Text("Elimina") }
             }
         }
         if (message.isNotBlank()) {
