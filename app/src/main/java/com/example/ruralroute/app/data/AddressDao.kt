@@ -22,7 +22,7 @@ interface AddressDao {
     @Query("SELECT * FROM addresses WHERE deletedAt IS NULL ORDER BY street COLLATE NOCASE ASC, houseNumber ASC")
     fun getActiveAddresses(): Flow<List<AddressEntity>>
 
-    @Query("SELECT * FROM addresses WHERE deletedAt IS NULL")
+    @Query("SELECT * FROM addresses")
     suspend fun getAllForSync(): List<AddressEntity>
 
     @Query("SELECT * FROM addresses WHERE syncId = :syncId LIMIT 1")
@@ -34,8 +34,6 @@ interface AddressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertForSync(address: AddressEntity): Long
 
-    @Query("SELECT * FROM addresses WHERE deletedAt IS NOT NULL")
-    suspend fun getDeletedForSync(): List<AddressEntity>
 
     @Query("SELECT * FROM addresses WHERE deletedAt IS NULL ORDER BY street COLLATE NOCASE ASC, houseNumber ASC")
     fun getAllAddresses(): Flow<List<AddressEntity>>
