@@ -652,9 +652,6 @@ private fun StopDetailsDialog(
     var municipality by remember(stop.id) { mutableStateOf(stop.municipality) }
     var notes by remember(stop.id) { mutableStateOf(stop.notes) }
     var count by remember(stop.id) { mutableStateOf(stop.packageCount.toString()) }
-    var outcome by remember(stop.id) { mutableStateOf(stop.deliveryOutcome.ifBlank { "Da consegnare" }) }
-    var outcomeMenu by remember { mutableStateOf(false) }
-    val outcomes = listOf("Da consegnare", "Consegnato", "Assente", "Indirizzo errato", "Non consegnabile", "Da riprovare")
     val scroll = rememberScrollState()
 
     AlertDialog(
@@ -695,21 +692,7 @@ private fun StopDetailsDialog(
                         )
                     }
                 }
-                ExposedDropdownMenuBox(expanded = outcomeMenu, onExpandedChange = { outcomeMenu = !outcomeMenu }) {
-                    OutlinedTextField(
-                        value = outcome,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Esito consegna") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = outcomeMenu) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = outcomeMenu, onDismissRequest = { outcomeMenu = false }) {
-                        outcomes.forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { outcome = option; outcomeMenu = false })
-                        }
-                    }
-                }
+
                 OutlinedButton(
                     onClick = {
                         val query = Uri.encode("$street $number, $municipality")
@@ -726,6 +709,18 @@ private fun StopDetailsDialog(
                     Text("Coordinate: ${stop.latitude}, ${stop.longitude}", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Questa fermata non ha ancora coordinate salvate.", style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = {
+                        onSave(stop.copy(
+                            isDelivered = true,
+                            deliveryOutcome = "Consegnato"
+                        ))
+                    },
+                    enabled = !stop.isDelivered,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (stop.isDelivered) "Già consegnato" else "Segna come consegnato")
                 }
             }
         },
@@ -744,8 +739,8 @@ private fun StopDetailsDialog(
                     addressId = if (addressChanged) null else stop.addressId,
                     latitude = if (addressChanged) null else stop.latitude,
                     longitude = if (addressChanged) null else stop.longitude,
-                    isDelivered = outcome == "Consegnato",
-                    deliveryOutcome = outcome
+                    isDelivered = stop.isDelivered,
+                    deliveryOutcome = if (stop.isDelivered) "Consegnato" else ""
                 ))
             }) { Text("Salva modifiche") }
         },
@@ -780,8 +775,8 @@ private fun StopRow(
                     (stop.navigationNumber?.let { " · Navigazione $it" } ?: " · Navigazione non assegnata"),
                 style = MaterialTheme.typography.bodySmall
             )
-            if (stop.deliveryOutcome.isNotBlank()) {
-                Text("Esito: ${stop.deliveryOutcome}", style = MaterialTheme.typography.bodySmall)
+            if (stop.isDelivered) {
+                Text("✓ Consegnato", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
