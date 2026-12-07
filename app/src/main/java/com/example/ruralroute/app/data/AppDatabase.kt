@@ -120,6 +120,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE delivery_routes ADD COLUMN startLatitude REAL DEFAULT NULL")
                 db.execSQL("ALTER TABLE delivery_routes ADD COLUMN startLongitude REAL DEFAULT NULL")
                 db.execSQL("ALTER TABLE delivery_routes ADD COLUMN avoidTolls INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("UPDATE route_stops SET deliveryOutcome = CASE WHEN isDelivered = 1 THEN 'Consegnato' ELSE '' END")
             }
         }
 
