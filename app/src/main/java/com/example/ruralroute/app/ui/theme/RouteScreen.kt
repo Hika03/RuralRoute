@@ -51,6 +51,26 @@ import com.google.android.libraries.places.api.net.PlacesClient
 import kotlinx.coroutines.delay
 import java.util.Locale
 
+private fun normalizeAddressPart(value: String): String {
+    val normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    return normalized.replace(
+        Regex("^(via|viale|piazza|piazzale|corso|vico|strada|contrada|localita)\\s+"),
+        ""
+    ).trim()
+}
+
+private fun sameStreet(first: String, second: String): Boolean {
+    val a = normalizeAddressPart(first)
+    val b = normalizeAddressPart(second)
+    return a.isNotBlank() && b.isNotBlank() &&
+        (a == b || a.startsWith("$b ") || b.startsWith("$a "))
+}
+
 private data class ParsedAddress(
     val street: String,
     val houseNumber: String,
@@ -356,19 +376,14 @@ private fun RouteStopsContent(
     val archiveSuggestions = remember(addresses, parsed, addressInput) {
         if (addressInput.trim().length < 3) emptyList() else {
             addresses.map { address ->
-                val streetMatch = parsed.street.isNotBlank() &&
-                    (address.street.contains(parsed.street, true) || parsed.street.contains(address.street, true))
+                val streetMatch = sameStreet(parsed.street, address.street)
                 val numberMatch = parsed.houseNumber.isNotBlank() &&
-                    address.houseNumber.orEmpty().equals(parsed.houseNumber, true)
-                val municipalityMatch = parsed.municipality.isBlank() ||
-                    address.municipality.contains(parsed.municipality, true)
-                val broadMatch = address.street.contains(addressInput.trim(), true) ||
-                    address.municipality.contains(addressInput.trim(), true)
+                    normalizeAddressPart(address.houseNumber.orEmpty()) == normalizeAddressPart(parsed.houseNumber)
+                val municipalityMatch = parsed.municipality.isNotBlank() &&
+                    normalizeAddressPart(address.municipality) == normalizeAddressPart(parsed.municipality)
                 val score = when {
-                    streetMatch && numberMatch && municipalityMatch -> 100
-                    streetMatch && municipalityMatch -> 80
-                    streetMatch -> 55
-                    broadMatch -> 30
+                    streetMatch && municipalityMatch && numberMatch -> 100
+                    streetMatch && municipalityMatch -> 90
                     else -> 0
                 }
                 address to score
@@ -404,40 +419,46 @@ private fun RouteStopsContent(
         val typedStreet = parsed.street.trim()
         val typedNumber = parsed.houseNumber.trim()
         val typedMunicipality = parsed.municipality.trim()
-        val exactStreet = typedStreet.isNotBlank() && typedStreet.equals(address.street.trim(), true)
-        val exactNumber = typedNumber.isNotBlank() && typedNumber.equals(address.houseNumber.orEmpty().trim(), true)
-        val exactMunicipality = typedMunicipality.isNotBlank() && typedMunicipality.equals(address.municipality.trim(), true)
+        val exactStreet = sameStreet(typedStreet, address.street)
+        val exactNumber = typedNumber.isNotBlank() &&
+            normalizeAddressPart(typedNumber) == normalizeAddressPart(address.houseNumber.orEmpty())
+        val exactMunicipality = typedMunicipality.isNotBlank() &&
+            normalizeAddressPart(typedMunicipality) == normalizeAddressPart(address.municipality)
 
-        if (!exactStreet) {
-            message = "La via non coincide esattamente. Le coordinate archiviate si usano solo con via, civico e comune identici."
-            return
-        }
-        if (!exactNumber) {
-            message = "La strada corrisponde, ma il civico digitato è diverso o mancante. Non riutilizzo le coordinate di un altro civico."
-            return
-        }
-        if (!exactMunicipality) {
-            message = "Specifica il comune esatto. Le coordinate archiviate vengono riutilizzate solo con strada, civico e comune corrispondenti."
+        if (!exactStreet || !exactMunicipality) {
+            message = "Per riutilizzare un indirizzo dell'archivio deve corrispondere la stessa via e lo stesso comune."
             return
         }
 
-        routeViewModel.findStop(address.street, address.houseNumber.orEmpty(), address.municipality) { existing ->
+        // Il civico diverso è un suggerimento valido, ma non autorizza il riuso delle coordinate.
+        val useArchivedCoordinates = exactNumber
+        val stopStreet = if (useArchivedCoordinates) address.street else typedStreet
+        val stopNumber = if (useArchivedCoordinates) address.houseNumber.orEmpty() else typedNumber
+        val stopMunicipality = address.municipality
+        val latitude = if (useArchivedCoordinates) address.latitude else null
+        val longitude = if (useArchivedCoordinates) address.longitude else null
+
+        routeViewModel.findStop(stopStreet, stopNumber, stopMunicipality) { existing ->
             if (existing != null) {
                 selectStopForPackageUpdate(existing)
                 message = "Fermata ${existing.insertionNumber} già presente. Puoi aggiornare il totale dei pacchi."
             } else {
                 routeViewModel.addStop(
-                    addressId = address.id,
+                    addressId = if (useArchivedCoordinates) address.id else null,
                     recipientName = "",
-                    street = address.street,
-                    houseNumber = address.houseNumber.orEmpty(),
-                    municipality = address.municipality,
-                    latitude = address.latitude,
-                    longitude = address.longitude,
-                    notes = address.notes,
+                    street = stopStreet,
+                    houseNumber = stopNumber,
+                    municipality = stopMunicipality,
+                    latitude = latitude,
+                    longitude = longitude,
+                    notes = if (useArchivedCoordinates) address.notes else "",
                     packageCount = 1
                 )
-                message = "Indirizzo dell'archivio aggiunto al giro con le coordinate salvate."
+                message = if (useArchivedCoordinates) {
+                    "Indirizzo dell'archivio aggiunto con le coordinate salvate."
+                } else {
+                    "Stessa via e comune trovati nell'archivio, ma civico diverso: aggiunto il civico digitato senza riutilizzare le coordinate."
+                }
                 clearFields()
             }
         }
