@@ -717,7 +717,7 @@ private fun RouteStopsContent(
             ) { Text("Conferma ordine di caricamento") }
         }
         Text(
-            "La navigazione viene aperta in Google Maps; l'ordine confermato resta stabile.",
+            "Navigazione integrata OSRM con GPS e indicazioni vocali; Google Maps resta disponibile come alternativa. L'ordine confermato resta stabile.",
             style = MaterialTheme.typography.bodySmall
         )
         LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
