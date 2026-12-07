@@ -192,7 +192,6 @@ class GithubArchiveSyncClient(
                     put("latitude", address.latitude ?: JSONObject.NULL)
                     put("longitude", address.longitude ?: JSONObject.NULL)
                     put("notes", address.notes)
-                    put("photoPaths", address.photoPaths)
                     put("isGpsVerified", address.isGpsVerified)
                     put("lastVisit", address.lastVisit ?: JSONObject.NULL)
                     put("gpsAccuracyMeters", address.gpsAccuracyMeters ?: JSONObject.NULL)
@@ -221,7 +220,6 @@ class GithubArchiveSyncClient(
                         latitude = item.optNullableDouble("latitude"),
                         longitude = item.optNullableDouble("longitude"),
                         notes = item.optString("notes"),
-                        photoPaths = item.optString("photoPaths"),
                         isGpsVerified = item.optBoolean("isGpsVerified"),
                         lastVisit = item.optNullableLong("lastVisit"),
                         gpsAccuracyMeters = item.optNullableDouble("gpsAccuracyMeters"),
