@@ -567,6 +567,38 @@ private fun RouteStopsContent(
             style = MaterialTheme.typography.titleMedium
         )
         Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
+        val nextStop = stops.firstOrNull { !it.isDelivered }
+        Button(
+            onClick = {
+                if (nextStop != null) {
+                    val destination = if (nextStop.latitude != null && nextStop.longitude != null) {
+                        "${nextStop.latitude},${nextStop.longitude}"
+                    } else {
+                        Uri.encode("${nextStop.street} ${nextStop.houseNumber}, ${nextStop.municipality}")
+                    }
+                    val navigationIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("google.navigation:q=$destination")
+                    )
+                    runCatching {
+                        context.startActivity(navigationIntent)
+                    }.onFailure {
+                        val fallback = Uri.parse(
+                            "geo:0,0?q=" + Uri.encode("${nextStop.street} ${nextStop.houseNumber}, ${nextStop.municipality}")
+                        )
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, fallback)) }
+                    }
+                }
+            },
+            enabled = nextStop != null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (nextStop == null) "Tutte le fermate consegnate" else "Naviga alla prossima fermata")
+        }
+        Text(
+            "La navigazione viene aperta in Google Maps; l'ordine del giro resta quello di inserimento.",
+            style = MaterialTheme.typography.bodySmall
+        )
         LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
             items(stops, key = { it.id }) { stop ->
                 StopRow(stop = stop, onClick = { stopInDetails = stop })
