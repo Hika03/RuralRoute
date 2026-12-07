@@ -178,13 +178,6 @@ private fun RouteStopsContent(
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
 
-    RouteMapPanel(routeId, route, stops, routeViewModel)
-
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Evita strade a pedaggio")
-        Switch(checked = route?.avoidTolls ?: true, onCheckedChange = routeViewModel::setAvoidTolls)
-    }
-
     var addressInput by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var packageCount by remember { mutableStateOf("1") }
@@ -458,6 +451,13 @@ private fun RouteStopsContent(
     }
 
     Column(modifier = modifier.padding(12.dp)) {
+    RouteMapPanel(routeId, route, stops, routeViewModel)
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Evita strade a pedaggio")
+        Switch(checked = route?.avoidTolls ?: true, onCheckedChange = routeViewModel::setAvoidTolls)
+    }
+
         Text("Inserisci un indirizzo alla volta", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
 
