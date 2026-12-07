@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -454,19 +455,12 @@ private fun RouteStopsContent(
     }
 
     Column(modifier = modifier.padding(12.dp)) {
-    RouteMapPanel(routeId, route, stops, routeViewModel)
-
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Evita strade a pedaggio")
-        Switch(checked = route?.avoidTolls ?: true, onCheckedChange = routeViewModel::setAvoidTolls)
-    }
-
-        Text("Inserisci un indirizzo alla volta", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-
-        Column(
-            modifier = Modifier.weight(0.58f).fillMaxWidth().verticalScroll(rememberScrollState())
-        ) {
+    RouteMapPanel(
+        routeId = routeId,
+        route = route,
+        stops = stops,
+        routeViewModel = routeViewModel,
+        searchBar = {
             OutlinedTextField(
                 value = addressInput,
                 onValueChange = {
@@ -475,8 +469,8 @@ private fun RouteStopsContent(
                     selectedStopId = null
                     message = ""
                 },
-                label = { Text("Indirizzo completo") },
-                placeholder = { Text("Es. Via Salzano 28, Alife") },
+                label = { Text("Cerca e aggiungi indirizzo") },
+                placeholder = { Text("Via, civico e comune") },
                 trailingIcon = {
                     IconButton(onClick = {
                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -490,6 +484,17 @@ private fun RouteStopsContent(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+        }
+    )
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Evita strade a pedaggio")
+        Switch(checked = route?.avoidTolls ?: true, onCheckedChange = routeViewModel::setAvoidTolls)
+    }
+
+        Column(
+            modifier = Modifier.weight(0.58f).fillMaxWidth().verticalScroll(rememberScrollState())
+        ) {
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = { clearFields(); message = "" }) { Text("Pulisci") }
@@ -683,7 +688,8 @@ private fun RouteMapPanel(
     routeId: Long,
     route: DeliveryRouteEntity?,
     stops: List<RouteStopEntity>,
-    routeViewModel: RouteViewModel
+    routeViewModel: RouteViewModel,
+    searchBar: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val fusedLocationClient = remember {
@@ -781,8 +787,9 @@ private fun RouteMapPanel(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        GoogleMap(
-            modifier = Modifier.fillMaxWidth().height(180.dp),
+        Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
+            GoogleMap(
+            modifier = Modifier.fillMaxSize(),
             cameraPositionState = cameraPositionState,
             onMapClick = { point ->
                 if (isAddingPriorityCircle) {
@@ -836,6 +843,11 @@ private fun RouteMapPanel(
                         title = "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}"
                     )
                 }
+            }
+            Box(
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp)
+            ) {
+                searchBar()
             }
         }
         Row(
