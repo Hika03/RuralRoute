@@ -668,6 +668,151 @@ private fun RouteStopsContent(
     }
 }
 
+@Composable
+private fun RouteMapPanel(
+    routeId: Long,
+    route: DeliveryRouteEntity?,
+    stops: List<RouteStopEntity>,
+    routeViewModel: RouteViewModel
+) {
+    val context = LocalContext.current
+    val fusedLocationClient = remember {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+    var message by remember { mutableStateOf("") }
+
+    val startPoint = if (route?.startLatitude != null && route.startLongitude != null) {
+        LatLng(route.startLatitude, route.startLongitude)
+    } else {
+        LatLng(40.977, 14.230)
+    }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(startPoint, 12f)
+    }
+
+    fun readCurrentLocation() {
+        try {
+            fusedLocationClient.getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                CancellationTokenSource().token
+            ).addOnSuccessListener { location: Location? ->
+                if (location != null) {
+                    routeViewModel.setStartLocation(location.latitude, location.longitude)
+                    message = "Partenza impostata dalla posizione GPS."
+                } else {
+                    fusedLocationClient.lastLocation
+                        .addOnSuccessListener { last ->
+                            if (last != null) {
+                                routeViewModel.setStartLocation(last.latitude, last.longitude)
+                                message = "Partenza impostata dall'ultima posizione disponibile."
+                            } else {
+                                message = "GPS non disponibile: tocca la mappa per scegliere la partenza."
+                            }
+                        }
+                        .addOnFailureListener {
+                            message = "GPS non disponibile: tocca la mappa per scegliere la partenza."
+                        }
+                }
+            }.addOnFailureListener {
+                message = "Errore GPS. Puoi scegliere il punto di partenza sulla mappa."
+            }
+        } catch (_: SecurityException) {
+            message = "Permesso GPS non disponibile."
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (
+            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            readCurrentLocation()
+        } else {
+            message = "Senza GPS puoi impostare la partenza toccando la mappa."
+        }
+    }
+
+    fun requestGps() {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (fineGranted || coarseGranted) {
+            readCurrentLocation()
+        } else {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(routeId, route?.startLatitude, route?.startLongitude) {
+        if (route?.startLatitude == null || route.startLongitude == null) {
+            requestGps()
+        } else {
+            cameraPositionState.animate(
+                CameraUpdateFactory.newLatLngZoom(
+                    LatLng(route.startLatitude, route.startLongitude),
+                    13f
+                )
+            )
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        GoogleMap(
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            cameraPositionState = cameraPositionState,
+            onMapClick = { point ->
+                routeViewModel.setStartLocation(point.latitude, point.longitude)
+                message = "Punto di partenza scelto manualmente."
+            }
+        ) {
+            if (route?.startLatitude != null && route.startLongitude != null) {
+                Marker(
+                    state = rememberUpdatedMarkerState(
+                        position = LatLng(route.startLatitude, route.startLongitude)
+                    ),
+                    title = "Partenza"
+                )
+            }
+            stops.forEach { stop ->
+                if (stop.latitude != null && stop.longitude != null) {
+                    Marker(
+                        state = rememberUpdatedMarkerState(
+                            position = LatLng(stop.latitude, stop.longitude)
+                        ),
+                        title = "\${stop.insertionNumber}. \${stop.street} \${stop.houseNumber}"
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                if (route?.startLatitude != null) "Partenza salvata" else "Seleziona la partenza",
+                style = MaterialTheme.typography.bodySmall
+            )
+            TextButton(onClick = { requestGps() }) {
+                Text("La mia posizione")
+            }
+        }
+        if (message.isNotBlank()) {
+            Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StopDetailsDialog(
