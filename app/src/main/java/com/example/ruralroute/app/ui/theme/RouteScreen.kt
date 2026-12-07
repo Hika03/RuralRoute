@@ -186,12 +186,10 @@ private fun RouteStopsContent(
     }
 
     fun selectStopForPackageUpdate(stop: RouteStopEntity) {
-        selectedStopId = stop.id
+        stopInDetails = stop
+        selectedStopId = null
         selectedAddressId = stop.addressId
-        addressInput = "${stop.street} ${stop.houseNumber}, ${stop.municipality}"
-        notes = stop.notes
-        packageCount = stop.packageCount.toString()
-        message = "Fermata ${stop.insertionNumber} selezionata: ${stop.packageCount} pacchi. Modifica il totale e conferma."
+        message = "Dettaglio della fermata ${stop.insertionNumber}: modifica note e pacchi da qui."
     }
 
     fun addResolvedAddress(
@@ -474,23 +472,6 @@ private fun RouteStopsContent(
             if (isGoogleSearching) {
                 Text("Ricerca automatica su Google Places…", style = MaterialTheme.typography.bodySmall)
             }
-            if (googlePredictions.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text("RISULTATI GOOGLE", style = MaterialTheme.typography.labelLarge)
-                googlePredictions.forEach { prediction ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        onClick = { selectGooglePrediction(prediction) }
-                    ) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(prediction.getPrimaryText(null).toString(), style = MaterialTheme.typography.titleSmall)
-                            Text(prediction.getSecondaryText(null).toString(), style = MaterialTheme.typography.bodySmall)
-                            Text("Google Places", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-
             if (archiveSuggestions.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text("ARCHIVIO LOCALE", style = MaterialTheme.typography.labelLarge)
@@ -506,6 +487,23 @@ private fun RouteStopsContent(
                                 if (address.isGpsVerified) "Archivio · GPS verificato" else "Archivio · GPS non verificato",
                                 style = MaterialTheme.typography.labelSmall
                             )
+                        }
+                    }
+                }
+            }
+
+            if (googlePredictions.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("RISULTATI GOOGLE", style = MaterialTheme.typography.labelLarge)
+                googlePredictions.forEach { prediction ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        onClick = { selectGooglePrediction(prediction) }
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(prediction.getPrimaryText(null).toString(), style = MaterialTheme.typography.titleSmall)
+                            Text(prediction.getSecondaryText(null).toString(), style = MaterialTheme.typography.bodySmall)
+                            Text("Google Places", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -528,82 +526,36 @@ private fun RouteStopsContent(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text("Note e pacchi", style = MaterialTheme.typography.labelLarge)
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
-                        label = { Text("Note della fermata") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = packageCount,
-                        onValueChange = { packageCount = it.filter(Char::isDigit) },
-                        label = { Text("Numero pacchi") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-            }
             Spacer(Modifier.height(6.dp))
-            if (selectedStopId != null) {
-                Button(
-                    onClick = {
-                        val stop = stops.firstOrNull { it.id == selectedStopId }
-                        if (stop != null) {
-                            routeViewModel.updateStop(stop.copy(
-                                recipientName = "",
-                                notes = notes,
-                                packageCount = packageCount.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                            ))
-                            message = "Fermata ${stop.insertionNumber} aggiornata."
+            Button(
+                onClick = {
+                    if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
+                        message = "Inserisci almeno strada e comune. Il civico può essere assente."
+                    } else {
+                        routeViewModel.findStop(parsed.street, parsed.houseNumber, parsed.municipality) { existing ->
+                            if (existing != null) {
+                                selectStopForPackageUpdate(existing)
+                                message = "Questa fermata è già presente nel giro."
+                            } else {
+                                routeViewModel.addStop(
+                                    addressId = null,
+                                    recipientName = "",
+                                    street = parsed.street,
+                                    houseNumber = parsed.houseNumber,
+                                    municipality = parsed.municipality,
+                                    latitude = null,
+                                    longitude = null,
+                                    notes = "",
+                                    packageCount = 1
+                                )
+                                message = "Nuova fermata aggiunta al giro. Aprila per inserire note e numero pacchi."
+                            }
                             clearFields()
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Aggiorna fermata selezionata") }
-            } else {
-                Button(
-                    onClick = {
-                        val count = packageCount.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                        if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
-                            message = "Inserisci almeno strada e comune. Il civico può essere assente."
-                        } else {
-                            routeViewModel.findStop(parsed.street, parsed.houseNumber, parsed.municipality) { existing ->
-                                if (existing != null) {
-                                    routeViewModel.updateStop(existing.copy(
-                                        recipientName = "",
-                                        notes = notes,
-                                        packageCount = count
-                                    ))
-                                    message = "Fermata ${existing.insertionNumber} aggiornata: $count pacchi."
-                                } else {
-                                    routeViewModel.addStop(
-                                        addressId = null,
-                                        recipientName = "",
-                                        street = parsed.street,
-                                        houseNumber = parsed.houseNumber,
-                                        municipality = parsed.municipality,
-                                        latitude = null,
-                                        longitude = null,
-                                        notes = notes,
-                                        packageCount = count
-                                    )
-                                    message = "Nuova fermata aggiunta al giro. Non è stata salvata nell'archivio permanente."
-                                }
-                                clearFields()
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Aggiungi fermata manualmente") }
-            }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Aggiungi fermata manualmente") }
             if (message.isNotBlank()) {
                 Text(message, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp))
             }
