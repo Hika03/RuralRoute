@@ -30,7 +30,8 @@ import com.google.android.gms.tasks.CancellationTokenSource
 fun AddressArchiveScreen(
     viewModel: AddressViewModel,
     onBack: () -> Unit,
-    onShowOnMap: (AddressEntity) -> Unit
+    onShowOnMap: (AddressEntity) -> Unit,
+    onChooseLocationOnMap: () -> Unit
 ) {
     val addresses by viewModel.addresses.collectAsState()
 
@@ -131,6 +132,10 @@ fun AddressArchiveScreen(
     if (showDialog) {
         NewAddressDialog(
             onDismiss = { showDialog = false },
+            onChooseLocationOnMap = {
+                showDialog = false
+                onChooseLocationOnMap()
+            },
             onSave = {
                 viewModel.insertAddress(it)
                 showDialog = false
@@ -216,6 +221,12 @@ private fun EditAddressDialog(
                 )
                 HorizontalDivider()
                 Text("Coordinate GPS", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(
+                    onClick = onChooseLocationOnMap,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Scegli posizione sulla mappa")
+                }
                 GpsCoordinateEditor(
                     latitude = latitude,
                     longitude = longitude,
@@ -276,6 +287,7 @@ private fun EditAddressDialog(
 @Composable
 private fun NewAddressDialog(
     onDismiss: () -> Unit,
+    onChooseLocationOnMap: () -> Unit,
     onSave: (AddressEntity) -> Unit
 ) {
     var street by remember { mutableStateOf("") }
