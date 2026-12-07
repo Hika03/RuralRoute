@@ -42,6 +42,7 @@ import com.example.ruralroute.app.AddressViewModel
 import com.example.ruralroute.app.RouteViewModel
 import com.example.ruralroute.app.data.AddressEntity
 import com.example.ruralroute.app.data.RouteStopEntity
+import com.example.ruralroute.app.data.OsrmClient
 import com.google.android.libraries.places.api.model.AutocompletePrediction
 import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.google.android.libraries.places.api.model.Place
@@ -49,6 +50,7 @@ import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import com.google.android.libraries.places.api.net.PlacesClient
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private fun normalizeAddressPart(value: String): String {
@@ -638,6 +640,60 @@ private fun RouteStopsContent(
             modifier = Modifier.fillMaxWidth()
         )
         Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
+        if (stops.size > 1) {
+            OutlinedButton(
+                onClick = {
+                    val startLat = route?.startLatitude
+                    val startLon = route?.startLongitude
+                    if (startLat == null || startLon == null) {
+                        optimizationMessage = "Imposta prima il punto di partenza con il GPS."
+                    } else {
+                        coroutineScope.launch {
+                            isOptimizingRoute = true
+                            optimizationMessage = "Preparo le coordinate delle fermate…"
+                            try {
+                                val points = mutableListOf<Pair<Long, LatLng>>()
+                                val missing = mutableListOf<String>()
+                                for (stop in stops) {
+                                    val point = if (stop.latitude != null && stop.longitude != null) {
+                                        LatLng(stop.latitude, stop.longitude)
+                                    } else {
+                                        OsrmClient.geocode(
+                                            context,
+                                            "${stop.street} ${stop.houseNumber}, ${stop.municipality}, Italia"
+                                        )
+                                    }
+                                    if (point == null) {
+                                        missing += "${stop.street} ${stop.houseNumber}"
+                                    } else {
+                                        points += stop.id to point
+                                    }
+                                }
+                                if (missing.isNotEmpty()) {
+                                    optimizationMessage = "Coordinate non trovate per ${missing.size} fermate: ${missing.take(3).joinToString()}. Correggi gli indirizzi prima di ottimizzare."
+                                } else {
+                                    optimizationMessage = "Ottimizzazione stradale OSRM in corso…"
+                                    val orderedIds = OsrmClient.optimize(LatLng(startLat, startLon), points)
+                                    routeViewModel.saveNavigationOrder(orderedIds)
+                                    optimizationMessage = "Ordine stradale ottimizzato. Controlla la sequenza e poi conferma l'ordine di caricamento."
+                                }
+                            } catch (exception: Exception) {
+                                optimizationMessage = "Ottimizzazione non riuscita: ${exception.message ?: "errore OSRM"}"
+                            } finally {
+                                isOptimizingRoute = false
+                            }
+                        }
+                    }
+                },
+                enabled = !isOptimizingRoute,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isOptimizingRoute) "Ottimizzazione in corso…" else "Ottimizza percorso con OSRM")
+            }
+            if (optimizationMessage.isNotBlank()) {
+                Text(optimizationMessage, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         val nextStop = stops.firstOrNull { !it.isDelivered }
         Button(
             onClick = { if (nextStop != null) integratedNavigationStop = nextStop },
