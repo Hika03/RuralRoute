@@ -89,13 +89,15 @@ object OsrmClient {
 
     suspend fun optimize(
         start: LatLng,
-        stops: List<Pair<Long, LatLng>>
+        stops: List<Pair<Long, LatLng>>,
+        avoidTolls: Boolean
     ): List<Long> = withContext(Dispatchers.IO) {
         require(stops.isNotEmpty()) { "Non ci sono fermate da ottimizzare." }
         val allPoints = listOf(start) + stops.map { it.second }
         val coordinates = allPoints.joinToString(";") { "${it.longitude},${it.latitude}" }
+        val exclude = if (avoidTolls) "&exclude=toll" else ""
         val url = URL(
-            "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=false&source=first&destination=last&overview=false&steps=false"
+            "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=false&source=first&destination=last&overview=false&steps=false$exclude"
         )
         val json = getJson(url)
         val waypoints = json.getJSONArray("waypoints")
