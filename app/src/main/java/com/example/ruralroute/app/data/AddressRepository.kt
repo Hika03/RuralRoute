@@ -22,16 +22,28 @@ class AddressRepository(
 
     // Inserisce un nuovo indirizzo
     suspend fun insert(address: AddressEntity): Long {
-        return addressDao.insert(address)
+        return addressDao.insert(address.copy(updatedAt = System.currentTimeMillis()))
     }
 
     // Modifica un indirizzo
     suspend fun update(address: AddressEntity) {
-        addressDao.update(address)
+        addressDao.update(address.copy(updatedAt = System.currentTimeMillis()))
     }
 
     // Elimina un indirizzo
     suspend fun delete(address: AddressEntity) {
-        addressDao.delete(address)
+        val now = System.currentTimeMillis()
+        addressDao.markDeleted(address.id, now, now)
+    }
+
+    suspend fun allForSync(): List<AddressEntity> = addressDao.getAllForSync()
+
+    suspend fun mergeRemote(remote: AddressEntity) {
+        val local = addressDao.getBySyncId(remote.syncId)
+        if (local == null) {
+            addressDao.upsertForSync(remote.copy(id = 0))
+        } else if (remote.updatedAt > local.updatedAt) {
+            addressDao.upsertForSync(remote.copy(id = local.id))
+        }
     }
 }
