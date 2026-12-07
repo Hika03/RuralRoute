@@ -31,12 +31,16 @@ fun AddressArchiveScreen(
     viewModel: AddressViewModel,
     onBack: () -> Unit,
     onShowOnMap: (AddressEntity) -> Unit,
-    onChooseLocationOnMap: () -> Unit
+    onChooseLocationOnMap: () -> Unit,
+    initialLatitude: Double? = null,
+    initialLongitude: Double? = null,
+    initialAccuracy: Double? = null,
+    openNewAddressDialog: Boolean = false
 ) {
     val addresses by viewModel.addresses.collectAsState()
 
     var search by remember { mutableStateOf("") }
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog by remember { mutableStateOf(openNewAddressDialog) }
     var selectedAddress by remember { mutableStateOf<AddressEntity?>(null) }
     var addressToDelete by remember { mutableStateOf<AddressEntity?>(null) }
 
@@ -131,6 +135,9 @@ fun AddressArchiveScreen(
 
     if (showDialog) {
         NewAddressDialog(
+            initialLatitude = initialLatitude,
+            initialLongitude = initialLongitude,
+            initialAccuracy = initialAccuracy,
             onDismiss = { showDialog = false },
             onChooseLocationOnMap = {
                 showDialog = false
@@ -286,6 +293,9 @@ private fun EditAddressDialog(
 
 @Composable
 private fun NewAddressDialog(
+    initialLatitude: Double?,
+    initialLongitude: Double?,
+    initialAccuracy: Double?,
     onDismiss: () -> Unit,
     onChooseLocationOnMap: () -> Unit,
     onSave: (AddressEntity) -> Unit
@@ -294,10 +304,10 @@ private fun NewAddressDialog(
     var houseNumber by remember { mutableStateOf("") }
     var municipality by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
-    var latitude by remember { mutableStateOf("") }
-    var longitude by remember { mutableStateOf("") }
+    var latitude by remember { mutableStateOf(initialLatitude?.toString().orEmpty()) }
+    var longitude by remember { mutableStateOf(initialLongitude?.toString().orEmpty()) }
     var gpsVerified by remember { mutableStateOf(false) }
-    var gpsAccuracy by remember { mutableStateOf<Double?>(null) }
+    var gpsAccuracy by remember { mutableStateOf(initialAccuracy) }
     var validationError by remember { mutableStateOf("") }
 
     AlertDialog(
