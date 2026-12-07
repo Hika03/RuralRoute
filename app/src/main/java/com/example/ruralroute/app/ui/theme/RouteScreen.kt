@@ -213,6 +213,11 @@ private fun RouteStopsContent(
     var requestSequence by remember { mutableIntStateOf(0) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
     var stopInDetails by remember { mutableStateOf<RouteStopEntity?>(null) }
+    var integratedNavigationStop by remember { mutableStateOf<RouteStopEntity?>(null) }
+    var integratedNavigationToStart by remember { mutableStateOf(false) }
+    var isOptimizingRoute by remember { mutableStateOf(false) }
+    var optimizationMessage by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
 
     val parsed = remember(addressInput) { parseAddress(addressInput) }
 
@@ -635,44 +640,17 @@ private fun RouteStopsContent(
         Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
         val nextStop = stops.firstOrNull { !it.isDelivered }
         Button(
-            onClick = {
-                if (nextStop != null) {
-                    val destination = if (nextStop.latitude != null && nextStop.longitude != null) {
-                        "${nextStop.latitude},${nextStop.longitude}"
-                    } else {
-                        Uri.encode("${nextStop.street} ${nextStop.houseNumber}, ${nextStop.municipality}")
-                    }
-                    val avoid = if (route?.avoidTolls != false) "&avoid=t" else ""
-                    val navigationIntent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("google.navigation:q=$destination$avoid")
-                    )
-                    runCatching {
-                        context.startActivity(navigationIntent)
-                    }.onFailure {
-                        val fallback = Uri.parse(
-                            "geo:0,0?q=" + Uri.encode("${nextStop.street} ${nextStop.houseNumber}, ${nextStop.municipality}")
-                        )
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, fallback)) }
-                    }
-                }
-            },
+            onClick = { if (nextStop != null) integratedNavigationStop = nextStop },
             enabled = nextStop != null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (nextStop == null) "Tutte le fermate consegnate" else "Naviga alla prossima fermata")
+            Text(if (nextStop == null) "Tutte le fermate consegnate" else "Navigazione integrata · prossima fermata")
         }
         if (nextStop == null && route?.startLatitude != null && route.startLongitude != null) {
             OutlinedButton(
-                onClick = {
-                    val destination = "${route.startLatitude},${route.startLongitude}"
-                    val avoid = if (route.avoidTolls) "&avoid=t" else ""
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$destination$avoid")))
-                    }
-                },
+                onClick = { integratedNavigationToStart = true },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Rientra al punto di partenza") }
+            ) { Text("Navigazione integrata · rientra alla partenza") }
         }
         if (route != null && !route.isConfirmed && stops.isNotEmpty()) {
             OutlinedButton(
