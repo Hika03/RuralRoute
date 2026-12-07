@@ -1,0 +1,157 @@
+package com.example.ruralroute.app.data
+
+import android.content.Context
+import android.location.Geocoder
+import android.location.Location
+import com.google.android.gms.maps.model.LatLng
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
+
+data class OsrmManeuver(
+    val instruction: String,
+    val distanceMeters: Double,
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class OsrmRoute(
+    val geometry: List<LatLng>,
+    val distanceMeters: Double,
+    val durationSeconds: Double,
+    val maneuvers: List<OsrmManeuver>
+)
+
+object OsrmClient {
+    private const val BASE_URL = "https://router.project-osrm.org"
+
+    suspend fun geocode(context: Context, address: String): LatLng? =
+        withContext(Dispatchers.IO) {
+            try {
+                @Suppress("DEPRECATION")
+                val results = Geocoder(context, Locale.ITALY)
+                    .getFromLocationName(address, 1)
+                val result = results?.firstOrNull() ?: return@withContext null
+                LatLng(result.latitude, result.longitude)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    suspend fun route(
+        origin: LatLng,
+        destination: LatLng,
+        avoidTolls: Boolean
+    ): OsrmRoute = withContext(Dispatchers.IO) {
+        val coordinates = "${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}"
+        val exclude = if (avoidTolls) "&exclude=toll" else ""
+        val url = URL("$BASE_URL/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true$exclude")
+        val json = getJson(url)
+        val route = json.getJSONArray("routes").getJSONObject(0)
+        val rawCoordinates = route.getJSONObject("geometry").getJSONArray("coordinates")
+        val geometry = buildList {
+            for (i in 0 until rawCoordinates.length()) {
+                val point = rawCoordinates.getJSONArray(i)
+                add(LatLng(point.getDouble(1), point.getDouble(0)))
+            }
+        }
+        val maneuvers = mutableListOf<OsrmManeuver>()
+        val legs = route.getJSONArray("legs")
+        for (legIndex in 0 until legs.length()) {
+            val steps = legs.getJSONObject(legIndex).getJSONArray("steps")
+            for (stepIndex in 0 until steps.length()) {
+                val step = steps.getJSONObject(stepIndex)
+                val maneuver = step.getJSONObject("maneuver")
+                val type = maneuver.optString("type")
+                val modifier = maneuver.optString("modifier")
+                val road = step.optString("name")
+                val instruction = buildInstruction(type, modifier, road)
+                val point = maneuver.getJSONArray("location")
+                maneuvers += OsrmManeuver(
+                    instruction = instruction,
+                    distanceMeters = step.optDouble("distance", 0.0),
+                    latitude = point.getDouble(1),
+                    longitude = point.getDouble(0)
+                )
+            }
+        }
+        OsrmRoute(
+            geometry = geometry,
+            distanceMeters = route.optDouble("distance", 0.0),
+            durationSeconds = route.optDouble("duration", 0.0),
+            maneuvers = maneuvers
+        )
+    }
+
+    suspend fun optimize(
+        start: LatLng,
+        stops: List<Pair<Long, LatLng>>
+    ): List<Long> = withContext(Dispatchers.IO) {
+        require(stops.isNotEmpty()) { "Non ci sono fermate da ottimizzare." }
+        val allPoints = listOf(start) + stops.map { it.second }
+        val coordinates = allPoints.joinToString(";") { "${it.longitude},${it.latitude}" }
+        val url = URL(
+            "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=false&source=first&destination=last&overview=false&steps=false"
+        )
+        val json = getJson(url)
+        val waypoints = json.getJSONArray("waypoints")
+        val orderedIndexes = (1 until waypoints.length()).map { inputIndex ->
+            val waypoint = waypoints.getJSONObject(inputIndex)
+            inputIndex to waypoint.getInt("waypoint_index")
+        }.sortedBy { it.second }
+        orderedIndexes.map { (inputIndex, _) -> stops[inputIndex - 1].first }
+    }
+
+    private fun getJson(url: URL): JSONObject {
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", "RuralRoute-Android/1.0 (personal navigation)")
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Errore OSRM HTTP $code")
+            }
+            val json = JSONObject(body)
+            if (json.optString("code") != "Ok") {
+                throw IllegalStateException(json.optString("message").ifBlank { "OSRM non ha trovato un percorso." })
+            }
+            return json
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun buildInstruction(type: String, modifier: String, road: String): String {
+        val direction = when (modifier) {
+            "left", "sharp left", "slight left" -> "a sinistra"
+            "right", "sharp right", "slight right" -> "a destra"
+            "straight" -> "prosegui dritto"
+            "uturn" -> "fai inversione"
+            else -> ""
+        }
+        val action = when (type) {
+            "depart" -> "Parti"
+            "arrive" -> "Sei arrivato a destinazione"
+            "turn" -> "Svolta $direction"
+            "new name" -> "Continua"
+            "continue" -> "Prosegui"
+            "merge" -> "Immettiti $direction"
+            "on ramp", "off ramp" -> "Prendi la rampa $direction"
+            "fork" -> "Al bivio mantieni la direzione $direction"
+            "roundabout", "rotary" -> "Alla rotonda prosegui"
+            "end of road" -> "Alla fine della strada svolta $direction"
+            else -> if (direction.isNotBlank()) "Prosegui $direction" else "Continua"
+        }
+        return if (road.isNotBlank() && type != "arrive") "$action su $road" else action
+    }
+}
