@@ -112,6 +112,10 @@ class MainActivity : ComponentActivity() {
                         onShowOnMap = { address ->
                             addressForMap = address
                             currentScreen = "map"
+                        },
+                        onChooseLocationOnMap = {
+                            addressForMap = null
+                            currentScreen = "map"
                         }
                     )
 
