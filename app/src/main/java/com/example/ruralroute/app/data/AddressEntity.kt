@@ -1,7 +1,9 @@
 package com.example.ruralroute.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 @Entity(tableName = "addresses")
 data class AddressEntity(
@@ -24,5 +26,11 @@ data class AddressEntity(
 
     val isGpsVerified: Boolean = false,
     val lastVisit: Long? = null,
-    val gpsAccuracyMeters: Double? = null
+    val gpsAccuracyMeters: Double? = null,
+    @ColumnInfo(defaultValue = "''")
+    val syncId: String = UUID.randomUUID().toString(),
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "NULL")
+    val deletedAt: Long? = null
 )
