@@ -673,7 +673,7 @@ private fun RouteStopsContent(
                                     optimizationMessage = "Coordinate non trovate per ${missing.size} fermate: ${missing.take(3).joinToString()}. Correggi gli indirizzi prima di ottimizzare."
                                 } else {
                                     optimizationMessage = "Ottimizzazione stradale OSRM in corso…"
-                                    val orderedIds = OsrmClient.optimize(LatLng(startLat, startLon), points)
+                                    val orderedIds = OsrmClient.optimize(LatLng(startLat, startLon), points, route?.avoidTolls != false)
                                     routeViewModel.saveNavigationOrder(orderedIds)
                                     optimizationMessage = "Ordine stradale ottimizzato. Controlla la sequenza e poi conferma l'ordine di caricamento."
                                 }
