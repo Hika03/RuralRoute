@@ -17,20 +17,24 @@ interface RouteDao {
     @Update
     suspend fun updateRoute(route: DeliveryRouteEntity)
 
+    @Query("SELECT * FROM delivery_routes WHERE id = :routeId LIMIT 1")
+    suspend fun getRouteById(routeId: Long): DeliveryRouteEntity?
+
     @Delete
     suspend fun deleteRoute(route: DeliveryRouteEntity)
 
     @Query("SELECT * FROM delivery_routes ORDER BY createdAt DESC")
     fun getAllRoutes(): Flow<List<DeliveryRouteEntity>>
 
-    @Query("SELECT * FROM delivery_routes WHERE id = :routeId LIMIT 1")
-    suspend fun getRouteById(routeId: Long): DeliveryRouteEntity?
 
     @Insert
     suspend fun insertStop(stop: RouteStopEntity): Long
 
     @Update
     suspend fun updateStop(stop: RouteStopEntity)
+
+    @Query("UPDATE route_stops SET navigationNumber = :navigationNumber WHERE id = :stopId AND routeId = :routeId")
+    suspend fun setNavigationNumber(routeId: Long, stopId: Long, navigationNumber: Int)
 
     @Delete
     suspend fun deleteStop(stop: RouteStopEntity)
