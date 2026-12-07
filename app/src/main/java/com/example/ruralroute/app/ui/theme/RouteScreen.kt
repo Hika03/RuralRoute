@@ -668,7 +668,14 @@ private fun StopDetailsDialog(
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(street, { street = it }, label = { Text("Via / strada") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(number, { number = it }, label = { Text("Numero civico") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(
+                    number,
+                    { number = it.filter { char -> char.isDigit() || char.isLetter() || char == '/' } },
+                    label = { Text("Numero civico") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
                 OutlinedTextField(municipality, { municipality = it }, label = { Text("Comune") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -695,16 +702,22 @@ private fun StopDetailsDialog(
 
                 OutlinedButton(
                     onClick = {
-                        val query = Uri.encode("$street $number, $municipality")
-                        val uri = if (stop.latitude != null && stop.longitude != null) {
-                            Uri.parse("geo:${stop.latitude},${stop.longitude}?q=${stop.latitude},${stop.longitude}($query)")
+                        val destination = if (stop.latitude != null && stop.longitude != null) {
+                            stop.latitude.toString() + "," + stop.longitude.toString()
                         } else {
-                            Uri.parse("geo:0,0?q=$query")
+                            Uri.encode("$street $number, $municipality")
                         }
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                        val uri = Uri.parse("google.navigation:q=$destination")
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        }.onFailure {
+                            val fallbackQuery = Uri.encode("$street $number, $municipality")
+                            val fallback = Uri.parse("geo:0,0?q=$fallbackQuery")
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, fallback)) }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (stop.latitude != null && stop.longitude != null) "Mostra posizione salvata sulla mappa" else "Cerca indirizzo sulla mappa") }
+                ) { Text("Avvia navigazione con Google Maps") }
                 if (stop.latitude != null && stop.longitude != null) {
                     Text("Coordinate: ${stop.latitude}, ${stop.longitude}", style = MaterialTheme.typography.bodySmall)
                 } else {
