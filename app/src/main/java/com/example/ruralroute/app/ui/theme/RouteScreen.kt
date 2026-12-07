@@ -1,10 +1,14 @@
 package com.example.ruralroute.app.ui
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.location.Location
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +23,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.ruralroute.app.data.DeliveryRouteEntity
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.example.ruralroute.app.AddressViewModel
 import com.example.ruralroute.app.RouteViewModel
 import com.example.ruralroute.app.data.AddressEntity
@@ -161,6 +177,14 @@ private fun RouteStopsContent(
 ) {
     val context = LocalContext.current
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
+    val route = routeViewModel.activeRoute
+
+    RouteMapPanel(routeId, route, stops, routeViewModel)
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Evita strade a pedaggio")
+        Switch(checked = route?.avoidTolls ?: true, onCheckedChange = routeViewModel::setAvoidTolls)
+    }
 
     var addressInput by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -576,9 +600,10 @@ private fun RouteStopsContent(
                     } else {
                         Uri.encode("${nextStop.street} ${nextStop.houseNumber}, ${nextStop.municipality}")
                     }
+                    val avoid = if (route?.avoidTolls != false) "&avoid=t" else ""
                     val navigationIntent = Intent(
                         Intent.ACTION_VIEW,
-                        Uri.parse("google.navigation:q=$destination")
+                        Uri.parse("google.navigation:q=$destination$avoid")
                     )
                     runCatching {
                         context.startActivity(navigationIntent)
@@ -595,8 +620,29 @@ private fun RouteStopsContent(
         ) {
             Text(if (nextStop == null) "Tutte le fermate consegnate" else "Naviga alla prossima fermata")
         }
+        if (nextStop == null && route?.startLatitude != null && route.startLongitude != null) {
+            OutlinedButton(
+                onClick = {
+                    val destination = "\${route.startLatitude},\${route.startLongitude}"
+                    val avoid = if (route.avoidTolls) "&avoid=t" else ""
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$destination$avoid")))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Rientra al punto di partenza") }
+        }
+        if (route != null && !route.isConfirmed && stops.isNotEmpty()) {
+            OutlinedButton(
+                onClick = {
+                    routeViewModel.saveNavigationOrder(stops.sortedBy { it.insertionNumber }.map { it.id })
+                    routeViewModel.confirmRoute()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Conferma ordine di caricamento") }
+        }
         Text(
-            "La navigazione viene aperta in Google Maps; l'ordine del giro resta quello di inserimento.",
+            "La navigazione viene aperta in Google Maps; l'ordine confermato resta stabile.",
             style = MaterialTheme.typography.bodySmall
         )
         LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
