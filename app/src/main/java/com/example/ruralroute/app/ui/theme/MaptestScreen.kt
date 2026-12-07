@@ -66,8 +66,6 @@ fun MapTestScreen(
     var message by remember { mutableStateOf("") }
     var showAddressForm by remember { mutableStateOf(false) }
 
-    var firstName by remember { mutableStateOf("") }
-    var lastName by remember { mutableStateOf("") }
     var street by remember { mutableStateOf("") }
     var houseNumber by remember { mutableStateOf("") }
     var municipality by remember { mutableStateOf("") }
@@ -367,6 +365,7 @@ fun MapTestScreen(
                                 longitude = selectedLocation!!.longitude,
                                 notes = notes.trim(),
                                 isGpsVerified = accuracy != null,
+                                gpsAccuracyMeters = accuracy?.toDouble(),
                                 lastVisit = System.currentTimeMillis()
                             )
 
