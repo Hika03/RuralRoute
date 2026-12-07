@@ -35,7 +35,8 @@ fun AddressArchiveScreen(
     initialLatitude: Double? = null,
     initialLongitude: Double? = null,
     initialAccuracy: Double? = null,
-    openNewAddressDialog: Boolean = false
+    openNewAddressDialog: Boolean = false,
+    onLocationSelectionConsumed: () -> Unit = {}
 ) {
     val addresses by viewModel.addresses.collectAsState()
 
@@ -138,7 +139,11 @@ fun AddressArchiveScreen(
             initialLatitude = initialLatitude,
             initialLongitude = initialLongitude,
             initialAccuracy = initialAccuracy,
-            onDismiss = { showDialog = false },
+            onDismiss = {
+                showDialog = false
+                onLocationSelectionConsumed()
+            },
+            onLocationSelectionConsumed = onLocationSelectionConsumed,
             onChooseLocationOnMap = {
                 showDialog = false
                 onChooseLocationOnMap()
@@ -146,6 +151,7 @@ fun AddressArchiveScreen(
             onSave = {
                 viewModel.insertAddress(it)
                 showDialog = false
+                onLocationSelectionConsumed()
             }
         )
     }
@@ -291,6 +297,7 @@ private fun NewAddressDialog(
     initialLongitude: Double?,
     initialAccuracy: Double?,
     onDismiss: () -> Unit,
+    onLocationSelectionConsumed: () -> Unit,
     onChooseLocationOnMap: () -> Unit,
     onSave: (AddressEntity) -> Unit
 ) {
