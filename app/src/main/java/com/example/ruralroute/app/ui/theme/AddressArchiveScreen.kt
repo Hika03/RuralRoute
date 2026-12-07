@@ -1,18 +1,29 @@
-
 package com.example.ruralroute.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.ruralroute.app.AddressViewModel
 import com.example.ruralroute.app.data.AddressEntity
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,9 +40,10 @@ fun AddressArchiveScreen(
     var addressToDelete by remember { mutableStateOf<AddressEntity?>(null) }
 
     val filteredAddresses = addresses.filter {
-        it.recipientName.contains(search, ignoreCase = true) ||
-                it.street.contains(search, ignoreCase = true) ||
-                it.municipality.contains(search, ignoreCase = true)
+        it.street.contains(search, ignoreCase = true) ||
+            it.houseNumber.orEmpty().contains(search, ignoreCase = true) ||
+            it.municipality.contains(search, ignoreCase = true) ||
+            it.notes.contains(search, ignoreCase = true)
     }
 
     Scaffold(
@@ -39,121 +51,70 @@ fun AddressArchiveScreen(
             TopAppBar(
                 title = { Text("Archivio indirizzi") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("Indietro")
-                    }
+                    TextButton(onClick = onBack) { Text("Indietro") }
                 }
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showDialog = true }) {
-                Text("+")
-            }
+            FloatingActionButton(onClick = { showDialog = true }) { Text("+") }
         }
     ) { padding ->
-
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
         ) {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Cerca destinatario, via o comune") },
+                label = { Text("Cerca via, civico, comune o note") },
                 singleLine = true
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
             if (filteredAddresses.isEmpty()) {
-                Text(
-                    if (search.isEmpty())
-                        "Nessun indirizzo salvato."
-                    else
-                        "Nessun risultato trovato."
-                )
+                Text(if (search.isEmpty()) "Nessun indirizzo salvato." else "Nessun risultato trovato.")
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filteredAddresses, key = { it.id }) { address ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedAddress = address
-                                    }
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable { selectedAddress = address }
                                     .padding(16.dp)
                             ) {
                                 Text(
-                                    address.recipientName,
+                                    "${address.street}, ${address.houseNumber ?: "Senza civico"}",
                                     style = MaterialTheme.typography.titleMedium
                                 )
-
-                                Text(
-                                    "${address.street}, ${address.houseNumber ?: "Senza civico"}"
-                                )
-
-                                Text(
-                                    address.municipality,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-
+                                Text(address.municipality, style = MaterialTheme.typography.bodyMedium)
                                 if (address.notes.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
                                     Text("Note: ${address.notes}")
                                 }
-
                                 Spacer(Modifier.height(6.dp))
-
                                 Text(
                                     when {
-                                        address.latitude == null ||
-                                                address.longitude == null ->
-                                            "Posizione GPS non disponibile"
-
+                                        address.latitude == null || address.longitude == null ->
+                                            "Coordinate non disponibili"
                                         address.isGpsVerified ->
-                                            "✓ Posizione GPS verificata"
-
-                                        else ->
-                                            "Posizione inserita manualmente"
+                                            "✓ GPS rilevato · precisione ${address.gpsAccuracyMeters?.let { "${it.toInt()} m" } ?: "non registrata"}"
+                                        else -> "Coordinate inserite manualmente"
                                     },
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.labelMedium
                                 )
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
                                 ) {
-                                    TextButton(
-                                        onClick = {
-                                            onShowOnMap(address)
-                                        },
-                                        enabled = address.latitude != null &&
-                                                address.longitude != null
-                                    ) {
+                                    TextButton(onClick = { onShowOnMap(address) }) {
                                         Text("Mappa")
                                     }
-
-                                    TextButton(
-                                        onClick = {
-                                            addressToDelete = address
-                                        }
-                                    ) {
-                                        Text(
-                                            "Elimina",
-                                            color = MaterialTheme.colorScheme.error
-                                        )
+                                    TextButton(onClick = { addressToDelete = address }) {
+                                        Text("Elimina", color = MaterialTheme.colorScheme.error)
                                     }
                                 }
-
                                 Text(
                                     "Tocca la scheda per modificare",
                                     style = MaterialTheme.typography.labelSmall,
@@ -192,28 +153,17 @@ fun AddressArchiveScreen(
         AlertDialog(
             onDismissRequest = { addressToDelete = null },
             title = { Text("Eliminare indirizzo?") },
-            text = {
-                Text(
-                    "Vuoi eliminare definitivamente l'indirizzo di ${address.recipientName}?"
-                )
-            },
+            text = { Text("Vuoi eliminare definitivamente ${address.street} ${address.houseNumber.orEmpty()}?") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteAddress(address)
-                        addressToDelete = null
-                    }
-                ) {
-                    Text(
-                        "Elimina",
-                        color = MaterialTheme.colorScheme.error
-                    )
+                TextButton(onClick = {
+                    viewModel.deleteAddress(address)
+                    addressToDelete = null
+                }) {
+                    Text("Elimina", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { addressToDelete = null }) {
-                    Text("Annulla")
-                }
+                TextButton(onClick = { addressToDelete = null }) { Text("Annulla") }
             }
         )
     }
@@ -225,57 +175,31 @@ private fun EditAddressDialog(
     onDismiss: () -> Unit,
     onSave: (AddressEntity) -> Unit
 ) {
-    var recipient by remember(address.id) {
-        mutableStateOf(address.recipientName)
-    }
-    var street by remember(address.id) {
-        mutableStateOf(address.street)
-    }
-    var houseNumber by remember(address.id) {
-        mutableStateOf(address.houseNumber ?: "")
-    }
-    var municipality by remember(address.id) {
-        mutableStateOf(address.municipality)
-    }
-    var notes by remember(address.id) {
-        mutableStateOf(address.notes)
-    }
+    var street by remember(address.id) { mutableStateOf(address.street) }
+    var houseNumber by remember(address.id) { mutableStateOf(address.houseNumber ?: "") }
+    var municipality by remember(address.id) { mutableStateOf(address.municipality) }
+    var notes by remember(address.id) { mutableStateOf(address.notes) }
+    var latitude by remember(address.id) { mutableStateOf(address.latitude?.toString().orEmpty()) }
+    var longitude by remember(address.id) { mutableStateOf(address.longitude?.toString().orEmpty()) }
+    var gpsVerified by remember(address.id) { mutableStateOf(address.isGpsVerified) }
+    var gpsAccuracy by remember(address.id) { mutableStateOf(address.gpsAccuracyMeters) }
+    var validationError by remember(address.id) { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Modifica indirizzo") },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 500.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = recipient,
-                    onValueChange = { recipient = it },
-                    label = { Text("Destinatario") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                StreetAndNumberFields(
+                    street = street,
+                    onStreetChange = { street = it },
+                    number = houseNumber,
+                    onNumberChange = { houseNumber = it }
                 )
-
-                OutlinedTextField(
-                    value = street,
-                    onValueChange = { street = it },
-                    label = { Text("Via") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = houseNumber,
-                    onValueChange = { houseNumber = it },
-                    label = { Text("Civico") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 OutlinedTextField(
                     value = municipality,
                     onValueChange = { municipality = it },
@@ -283,7 +207,6 @@ private fun EditAddressDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
@@ -291,55 +214,61 @@ private fun EditAddressDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
                 )
-
                 HorizontalDivider()
-
-                Text("Coordinate GPS")
-
-                if (address.latitude != null && address.longitude != null) {
-                    Text("Latitudine: ${address.latitude}")
-                    Text("Longitudine: ${address.longitude}")
-                    Text(
-                        if (address.isGpsVerified)
-                            "Posizione rilevata tramite GPS"
-                        else
-                            "Posizione selezionata manualmente"
-                    )
-                } else {
-                    Text("Nessuna coordinata GPS salvata.")
+                Text("Coordinate GPS", style = MaterialTheme.typography.titleSmall)
+                GpsCoordinateEditor(
+                    latitude = latitude,
+                    longitude = longitude,
+                    onLatitudeChange = {
+                        latitude = it
+                        gpsVerified = false
+                        gpsAccuracy = null
+                    },
+                    onLongitudeChange = {
+                        longitude = it
+                        gpsVerified = false
+                        gpsAccuracy = null
+                    },
+                    onGpsResult = { lat, lng, accuracy ->
+                        latitude = lat.toString()
+                        longitude = lng.toString()
+                        gpsVerified = true
+                        gpsAccuracy = accuracy.toDouble()
+                    },
+                    savedAccuracy = gpsAccuracy
+                )
+                if (validationError.isNotBlank()) {
+                    Text(validationError, color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    if (
-                        recipient.isNotBlank() &&
-                        street.isNotBlank() &&
-                        municipality.isNotBlank()
-                    ) {
-                        onSave(
-                            address.copy(
-                                recipientName = recipient.trim(),
-                                street = street.trim(),
-                                houseNumber = houseNumber.trim().ifBlank { null },
-                                municipality = municipality.trim(),
-                                notes = notes.trim()
-                            )
-                        )
-                    }
-                },
-                enabled = recipient.isNotBlank() &&
-                        street.isNotBlank() &&
-                        municipality.isNotBlank()
-            ) {
-                Text("Salva modifiche")
-            }
+            TextButton(onClick = {
+                val lat = latitude.toCoordinateOrNull()
+                val lng = longitude.toCoordinateOrNull()
+                when {
+                    street.isBlank() || municipality.isBlank() ->
+                        validationError = "Inserisci almeno via e comune."
+                    (latitude.isNotBlank() && lat == null) ||
+                        (longitude.isNotBlank() && lng == null) ->
+                        validationError = "Le coordinate non sono valide."
+                    (lat == null) != (lng == null) ->
+                        validationError = "Inserisci entrambe le coordinate oppure lasciale vuote."
+                    else -> onSave(address.copy(
+                        street = street.trim(),
+                        houseNumber = houseNumber.trim().ifBlank { null },
+                        municipality = municipality.trim(),
+                        notes = notes.trim(),
+                        latitude = lat,
+                        longitude = lng,
+                        isGpsVerified = gpsVerified && lat != null && lng != null,
+                        gpsAccuracyMeters = if (gpsVerified) gpsAccuracy else null
+                    ))
+                }
+            }) { Text("Salva modifiche") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Annulla")
-            }
+            TextButton(onClick = onDismiss) { Text("Annulla") }
         }
     )
 }
@@ -349,47 +278,31 @@ private fun NewAddressDialog(
     onDismiss: () -> Unit,
     onSave: (AddressEntity) -> Unit
 ) {
-    var recipient by remember { mutableStateOf("") }
     var street by remember { mutableStateOf("") }
     var houseNumber by remember { mutableStateOf("") }
     var municipality by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var latitude by remember { mutableStateOf("") }
+    var longitude by remember { mutableStateOf("") }
+    var gpsVerified by remember { mutableStateOf(false) }
+    var gpsAccuracy by remember { mutableStateOf<Double?>(null) }
+    var validationError by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nuovo indirizzo") },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 450.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = recipient,
-                    onValueChange = { recipient = it },
-                    label = { Text("Destinatario") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                StreetAndNumberFields(
+                    street = street,
+                    onStreetChange = { street = it },
+                    number = houseNumber,
+                    onNumberChange = { houseNumber = it }
                 )
-
-                OutlinedTextField(
-                    value = street,
-                    onValueChange = { street = it },
-                    label = { Text("Via") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = houseNumber,
-                    onValueChange = { houseNumber = it },
-                    label = { Text("Civico") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 OutlinedTextField(
                     value = municipality,
                     onValueChange = { municipality = it },
@@ -397,41 +310,237 @@ private fun NewAddressDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Note") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
                 )
+                HorizontalDivider()
+                Text("Coordinate GPS", style = MaterialTheme.typography.titleSmall)
+                GpsCoordinateEditor(
+                    latitude = latitude,
+                    longitude = longitude,
+                    onLatitudeChange = {
+                        latitude = it
+                        gpsVerified = false
+                        gpsAccuracy = null
+                    },
+                    onLongitudeChange = {
+                        longitude = it
+                        gpsVerified = false
+                        gpsAccuracy = null
+                    },
+                    onGpsResult = { lat, lng, accuracy ->
+                        latitude = lat.toString()
+                        longitude = lng.toString()
+                        gpsVerified = true
+                        gpsAccuracy = accuracy.toDouble()
+                    },
+                    savedAccuracy = gpsAccuracy
+                )
+                Text(
+                    "Puoi salvare l'indirizzo anche senza coordinate. In seguito potrai aggiungere la posizione dalla mappa.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (validationError.isNotBlank()) {
+                    Text(validationError, color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(
-                        AddressEntity(
-                            recipientName = recipient.trim(),
-                            street = street.trim(),
-                            houseNumber = houseNumber.trim().ifBlank { null },
-                            municipality = municipality.trim(),
-                            latitude = null,
-                            longitude = null,
-                            notes = notes.trim()
-                        )
-                    )
-                },
-                enabled = recipient.isNotBlank() &&
-                        street.isNotBlank() &&
-                        municipality.isNotBlank()
-            ) {
-                Text("Salva")
-            }
+            TextButton(onClick = {
+                val lat = latitude.toCoordinateOrNull()
+                val lng = longitude.toCoordinateOrNull()
+                when {
+                    street.isBlank() || municipality.isBlank() ->
+                        validationError = "Inserisci almeno via e comune."
+                    (latitude.isNotBlank() && lat == null) ||
+                        (longitude.isNotBlank() && lng == null) ->
+                        validationError = "Le coordinate non sono valide."
+                    (lat == null) != (lng == null) ->
+                        validationError = "Inserisci entrambe le coordinate oppure lasciale vuote."
+                    else -> onSave(AddressEntity(
+                        recipientName = "",
+                        street = street.trim(),
+                        houseNumber = houseNumber.trim().ifBlank { null },
+                        municipality = municipality.trim(),
+                        latitude = lat,
+                        longitude = lng,
+                        notes = notes.trim(),
+                        isGpsVerified = gpsVerified && lat != null && lng != null,
+                        gpsAccuracyMeters = if (gpsVerified) gpsAccuracy else null
+                    ))
+                }
+            }) { Text("Salva") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Annulla")
-            }
+            TextButton(onClick = onDismiss) { Text("Annulla") }
         }
     )
 }
+
+@Composable
+private fun StreetAndNumberFields(
+    street: String,
+    onStreetChange: (String) -> Unit,
+    number: String,
+    onNumberChange: (String) -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = street,
+            onValueChange = onStreetChange,
+            label = { Text("Via") },
+            singleLine = true,
+            modifier = Modifier.weight(0.68f)
+        )
+        OutlinedTextField(
+            value = number,
+            onValueChange = { onNumberChange(it.filter { char -> char.isDigit() || char.isLetter() || char == '/' }) },
+            label = { Text("Civico") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(0.32f)
+        )
+    }
+}
+
+@Composable
+private fun GpsCoordinateEditor(
+    latitude: String,
+    longitude: String,
+    onLatitudeChange: (String) -> Unit,
+    onLongitudeChange: (String) -> Unit,
+    onGpsResult: (Double, Double, Float) -> Unit,
+    savedAccuracy: Double?
+) {
+    val context = LocalContext.current
+    val fusedLocationClient = remember {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+    var isLoading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+
+    fun acceptLocation(location: Location?) {
+        if (location == null) {
+            isLoading = false
+            message = "GPS non disponibile. Puoi inserire le coordinate manualmente o salvare senza posizione."
+            return
+        }
+        onGpsResult(location.latitude, location.longitude, location.accuracy)
+        isLoading = false
+        message = "Posizione acquisita."
+    }
+
+    fun readCurrentLocation() {
+        isLoading = true
+        message = "Attendo la posizione GPS..."
+        try {
+            fusedLocationClient.getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                CancellationTokenSource().token
+            ).addOnSuccessListener { location ->
+                if (location != null) {
+                    acceptLocation(location)
+                } else {
+                    fusedLocationClient.lastLocation
+                        .addOnSuccessListener { last -> acceptLocation(last) }
+                        .addOnFailureListener {
+                            isLoading = false
+                            message = "Non riesco a recuperare la posizione. Puoi inserire le coordinate manualmente."
+                        }
+                }
+            }.addOnFailureListener {
+                fusedLocationClient.lastLocation
+                    .addOnSuccessListener { last -> acceptLocation(last) }
+                    .addOnFailureListener {
+                        isLoading = false
+                        message = "GPS non disponibile. Puoi inserire le coordinate manualmente."
+                    }
+            }
+        } catch (_: SecurityException) {
+            isLoading = false
+            message = "Permesso GPS non disponibile."
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (
+            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            readCurrentLocation()
+        } else {
+            isLoading = false
+            message = "Autorizza la posizione oppure inserisci le coordinate manualmente."
+        }
+    }
+
+    Button(
+        onClick = {
+            val fineGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarseGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (fineGranted || coarseGranted) {
+                readCurrentLocation()
+            } else {
+                isLoading = true
+                permissionLauncher.launch(arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ))
+            }
+        },
+        enabled = !isLoading,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Ricerca posizione...")
+        } else {
+            Text("Usa posizione attuale")
+        }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = latitude,
+            onValueChange = { onLatitudeChange(it.replace(',', '.').filter { c -> c.isDigit() || c == '-' || c == '.' }) },
+            label = { Text("Latitudine") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = longitude,
+            onValueChange = { onLongitudeChange(it.replace(',', '.').filter { c -> c.isDigit() || c == '-' || c == '.' }) },
+            label = { Text("Longitudine") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    if (savedAccuracy != null) {
+        Text("Precisione GPS: ${savedAccuracy.toInt()} metri", style = MaterialTheme.typography.bodySmall)
+    }
+    if (message.isNotBlank()) {
+        Text(message, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun String.toCoordinateOrNull(): Double? =
+    trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
