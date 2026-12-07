@@ -634,8 +634,7 @@ private fun RouteStopsContent(
         if (route != null && !route.isConfirmed && stops.isNotEmpty()) {
             OutlinedButton(
                 onClick = {
-                    routeViewModel.saveNavigationOrder(stops.sortedBy { it.insertionNumber }.map { it.id })
-                    routeViewModel.confirmRoute()
+                    routeViewModel.confirmLoadingOrder(stops.sortedBy { it.insertionNumber }.map { it.id })
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Conferma ordine di caricamento") }
