@@ -748,6 +748,7 @@ private fun RouteStopsContent(
     }
 
     integratedNavigationStop?.let { target ->
+        androidx.compose.runtime.key(target.id) {
         IntegratedNavigationDialog(
             destinationAddress = "${target.street} ${target.houseNumber}, ${target.municipality}, Italia",
             destinationLatitude = target.latitude,
@@ -763,9 +764,11 @@ private fun RouteStopsContent(
             },
             onDismiss = { integratedNavigationStop = null }
         )
+        }
     }
 
     if (integratedNavigationToStart && route?.startLatitude != null && route.startLongitude != null) {
+        androidx.compose.runtime.key("return-to-start") {
         IntegratedNavigationDialog(
             destinationAddress = "Punto di partenza del giro",
             destinationLatitude = route.startLatitude,
@@ -775,6 +778,7 @@ private fun RouteStopsContent(
             onDelivered = { integratedNavigationToStart = false },
             onDismiss = { integratedNavigationToStart = false }
         )
+        }
     }
 
 }
