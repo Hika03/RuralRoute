@@ -28,6 +28,20 @@ interface AddressDao {
     @Query("SELECT * FROM addresses WHERE syncId = :syncId LIMIT 1")
     suspend fun getBySyncId(syncId: String): AddressEntity?
 
+    @Query("""
+        SELECT * FROM addresses
+        WHERE LOWER(TRIM(street)) = LOWER(TRIM(:street))
+        AND COALESCE(TRIM(houseNumber), '') = COALESCE(TRIM(:houseNumber), '')
+        AND LOWER(TRIM(municipality)) = LOWER(TRIM(:municipality))
+        ORDER BY updatedAt DESC
+        LIMIT 1
+    """)
+    suspend fun findByAddressKey(
+        street: String,
+        houseNumber: String?,
+        municipality: String
+    ): AddressEntity?
+
     @Query("SELECT * FROM addresses WHERE id = :id LIMIT 1")
     suspend fun getAddressById(id: Long): AddressEntity?
 
