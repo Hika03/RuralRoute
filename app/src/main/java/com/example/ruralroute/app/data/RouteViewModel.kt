@@ -51,24 +51,33 @@ class RouteViewModel(
     }
 
     fun setStartLocation(latitude: Double, longitude: Double) {
-        val route = activeRoute ?: return
-        val updated = route.copy(startLatitude = latitude, startLongitude = longitude)
-        activeRoute = updated
-        viewModelScope.launch { repository.updateRoute(updated) }
+        val routeId = activeRouteId ?: return
+        viewModelScope.launch {
+            val route = activeRoute ?: repository.getRoute(routeId) ?: return@launch
+            val updated = route.copy(startLatitude = latitude, startLongitude = longitude)
+            activeRoute = updated
+            repository.updateRoute(updated)
+        }
     }
 
     fun setAvoidTolls(avoid: Boolean) {
-        val route = activeRoute ?: return
-        val updated = route.copy(avoidTolls = avoid)
-        activeRoute = updated
-        viewModelScope.launch { repository.updateRoute(updated) }
+        val routeId = activeRouteId ?: return
+        viewModelScope.launch {
+            val route = activeRoute ?: repository.getRoute(routeId) ?: return@launch
+            val updated = route.copy(avoidTolls = avoid)
+            activeRoute = updated
+            repository.updateRoute(updated)
+        }
     }
 
     fun confirmRoute() {
-        val route = activeRoute ?: return
-        val updated = route.copy(isConfirmed = true)
-        activeRoute = updated
-        viewModelScope.launch { repository.updateRoute(updated) }
+        val routeId = activeRouteId ?: return
+        viewModelScope.launch {
+            val route = activeRoute ?: repository.getRoute(routeId) ?: return@launch
+            val updated = route.copy(isConfirmed = true)
+            activeRoute = updated
+            repository.updateRoute(updated)
+        }
     }
 
     fun saveNavigationOrder(orderedStopIds: List<Long>) {
