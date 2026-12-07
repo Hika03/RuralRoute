@@ -35,7 +35,8 @@ fun MapTestScreen(
     onBack: () -> Unit,
     viewModel: AddressViewModel,
     addressToUpdate: AddressEntity? = null,
-    onAddressLocationUpdated: () -> Unit = {}
+    onAddressLocationUpdated: () -> Unit = {},
+    onLocationPicked: ((Double, Double, Float?) -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -244,7 +245,20 @@ fun MapTestScreen(
                         Text("Precisione GPS: ${it.toInt()} metri")
                     }
 
-                    if (addressToUpdate == null) {
+                    if (addressToUpdate == null && onLocationPicked != null) {
+                        Button(
+                            onClick = {
+                                onLocationPicked(
+                                    selectedLocation!!.latitude,
+                                    selectedLocation!!.longitude,
+                                    accuracy
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Usa questa posizione")
+                        }
+                    } else if (addressToUpdate == null) {
                         Button(
                             onClick = {
                                 showAddressForm = true
