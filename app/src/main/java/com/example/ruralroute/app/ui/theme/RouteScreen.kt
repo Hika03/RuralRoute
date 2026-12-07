@@ -426,7 +426,7 @@ private fun RouteStopsContent(
         val typedStreet = parsed.street.trim()
         val typedNumber = parsed.houseNumber.trim()
         val typedMunicipality = parsed.municipality.trim()
-        val exactStreet = sameStreet(typedStreet, address.street)
+        val exactStreet = typedStreet.isNotBlank() && normalizeAddressPart(typedStreet) == normalizeAddressPart(address.street)
         val exactNumber = typedNumber.isNotBlank() &&
             normalizeAddressPart(typedNumber) == normalizeAddressPart(address.houseNumber.orEmpty())
         val exactMunicipality = typedMunicipality.isNotBlank() &&
