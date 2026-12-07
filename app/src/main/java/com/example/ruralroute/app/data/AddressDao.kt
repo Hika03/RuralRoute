@@ -1,7 +1,6 @@
 package com.example.ruralroute.app.data
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -17,22 +16,38 @@ interface AddressDao {
     @Update
     suspend fun update(address: AddressEntity)
 
-    @Delete
-    suspend fun delete(address: AddressEntity)
+    @Query("UPDATE addresses SET deletedAt = :deletedAt, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markDeleted(id: Long, deletedAt: Long, updatedAt: Long)
 
-    @Query("SELECT * FROM addresses ORDER BY street COLLATE NOCASE ASC, houseNumber ASC")
+    @Query("SELECT * FROM addresses WHERE deletedAt IS NULL ORDER BY street COLLATE NOCASE ASC, houseNumber ASC")
+    fun getActiveAddresses(): Flow<List<AddressEntity>>
+
+    @Query("SELECT * FROM addresses WHERE deletedAt IS NULL")
+    suspend fun getAllForSync(): List<AddressEntity>
+
+    @Query("SELECT * FROM addresses WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): AddressEntity?
+
+    @Query("SELECT * FROM addresses WHERE id = :id LIMIT 1")
+    suspend fun getAddressById(id: Long): AddressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertForSync(address: AddressEntity): Long
+
+    @Query("SELECT * FROM addresses WHERE deletedAt IS NOT NULL")
+    suspend fun getDeletedForSync(): List<AddressEntity>
+
+    @Query("SELECT * FROM addresses WHERE deletedAt IS NULL ORDER BY street COLLATE NOCASE ASC, houseNumber ASC")
     fun getAllAddresses(): Flow<List<AddressEntity>>
 
     @Query("""
         SELECT * FROM addresses
-        WHERE street LIKE '%' || :search || '%'
+        WHERE deletedAt IS NULL AND (street LIKE '%' || :search || '%'
         OR houseNumber LIKE '%' || :search || '%'
         OR municipality LIKE '%' || :search || '%'
-        OR notes LIKE '%' || :search || '%'
+        OR notes LIKE '%' || :search || '%')
         ORDER BY street COLLATE NOCASE ASC, houseNumber ASC
     """)
     fun searchAddresses(search: String): Flow<List<AddressEntity>>
 
-    @Query("SELECT * FROM addresses WHERE id = :id LIMIT 1")
-    suspend fun getAddressById(id: Long): AddressEntity?
 }
