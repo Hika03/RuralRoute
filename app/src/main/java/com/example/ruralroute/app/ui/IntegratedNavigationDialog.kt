@@ -192,6 +192,19 @@ fun IntegratedNavigationDialog(
         } ?: route?.maneuvers?.lastOrNull()
     }
 
+    val distanceToManeuver = remember(nextManeuver, currentLocation) {
+        val current = currentLocation
+        if (current == null || nextManeuver == null) null else {
+            val result = FloatArray(1)
+            Location.distanceBetween(
+                current.latitude, current.longitude,
+                nextManeuver.latitude, nextManeuver.longitude,
+                result
+            )
+            result[0].roundToInt()
+        }
+    }
+
     LaunchedEffect(nextManeuver?.instruction) {
         val instruction = nextManeuver?.instruction ?: return@LaunchedEffect
         tts?.speak(instruction, TextToSpeech.QUEUE_FLUSH, null, "ruralroute-turn")
@@ -213,7 +226,7 @@ fun IntegratedNavigationDialog(
                         )
                         if (nextManeuver != null) {
                             Text(
-                                "Manovra tra ${nextManeuver.distanceMeters.roundToInt()} m",
+                                "Manovra tra ${distanceToManeuver ?: nextManeuver.distanceMeters.roundToInt()} m",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
