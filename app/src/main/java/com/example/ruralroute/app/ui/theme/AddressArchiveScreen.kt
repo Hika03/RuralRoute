@@ -180,7 +180,7 @@ fun AddressArchiveScreen(
         AlertDialog(
             onDismissRequest = { addressToDelete = null },
             title = { Text("Eliminare indirizzo?") },
-            text = { Text("Vuoi eliminare definitivamente ${address.street} ${address.houseNumber.orEmpty()}?") },
+            text = { Text("Vuoi rimuovere ${address.street} ${address.houseNumber.orEmpty()} dall'archivio? La rimozione verrà sincronizzata anche sull'altro telefono.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteAddress(address)
