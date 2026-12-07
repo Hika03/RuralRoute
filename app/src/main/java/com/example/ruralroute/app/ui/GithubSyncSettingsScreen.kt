@@ -33,6 +33,7 @@ import com.example.ruralroute.app.sync.GithubOAuthClient
 import com.example.ruralroute.app.sync.GithubOAuthException
 import com.example.ruralroute.app.sync.GithubTokenStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val GITHUB_OAUTH_CLIENT_ID = "Ov23liCVv2WtWDFBKIkT"
@@ -54,6 +55,7 @@ fun GithubSyncSettingsScreen(
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
+    var authorizationJob by remember { mutableStateOf<Job?>(null) }
 
     Scaffold(
         topBar = {
@@ -107,6 +109,8 @@ fun GithubSyncSettingsScreen(
                 }
                 OutlinedButton(
                     onClick = {
+                        authorizationJob?.cancel()
+                        authorizationJob = null
                         isConnecting = false
                         userCode = null
                         status = "Autorizzazione interrotta."
@@ -121,7 +125,7 @@ fun GithubSyncSettingsScreen(
                         isConnecting = true
                         status = "Richiedo un codice a GitHub..."
                         error = null
-                        scope.launch {
+                        authorizationJob = scope.launch {
                             try {
                                 val device = oauthClient.requestDeviceCode()
                                 userCode = device.userCode
