@@ -9,7 +9,9 @@ data class AddressEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
 
-    val recipientName: String,
+    // Campo mantenuto per compatibilità con i dati già salvati.
+    // La nuova interfaccia non richiede il nome del destinatario.
+    val recipientName: String = "",
     val street: String,
     val houseNumber: String?,
     val municipality: String,
@@ -21,5 +23,6 @@ data class AddressEntity(
     val photoPaths: String = "",
 
     val isGpsVerified: Boolean = false,
-    val lastVisit: Long? = null
+    val lastVisit: Long? = null,
+    val gpsAccuracyMeters: Double? = null
 )

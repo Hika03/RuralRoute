@@ -20,15 +20,16 @@ interface AddressDao {
     @Delete
     suspend fun delete(address: AddressEntity)
 
-    @Query("SELECT * FROM addresses ORDER BY recipientName ASC")
+    @Query("SELECT * FROM addresses ORDER BY street COLLATE NOCASE ASC, houseNumber ASC")
     fun getAllAddresses(): Flow<List<AddressEntity>>
 
     @Query("""
         SELECT * FROM addresses
-        WHERE recipientName LIKE '%' || :search || '%'
-        OR street LIKE '%' || :search || '%'
+        WHERE street LIKE '%' || :search || '%'
+        OR houseNumber LIKE '%' || :search || '%'
         OR municipality LIKE '%' || :search || '%'
-        ORDER BY recipientName ASC
+        OR notes LIKE '%' || :search || '%'
+        ORDER BY street COLLATE NOCASE ASC, houseNumber ASC
     """)
     fun searchAddresses(search: String): Flow<List<AddressEntity>>
 
