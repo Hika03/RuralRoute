@@ -40,10 +40,21 @@ class AddressRepository(
 
     suspend fun mergeRemote(remote: AddressEntity) {
         val local = addressDao.getBySyncId(remote.syncId)
+            ?: addressDao.findByAddressKey(
+                remote.street,
+                remote.houseNumber,
+                remote.municipality
+            )
         if (local == null) {
             addressDao.upsertForSync(remote.copy(id = 0))
-        } else if (remote.updatedAt > local.updatedAt) {
-            addressDao.upsertForSync(remote.copy(id = local.id))
+        } else {
+            val canonicalSyncId = minOf(local.syncId, remote.syncId)
+            val merged = if (remote.updatedAt > local.updatedAt) {
+                remote.copy(id = local.id, syncId = canonicalSyncId)
+            } else {
+                local.copy(syncId = canonicalSyncId)
+            }
+            addressDao.upsertForSync(merged)
         }
     }
 }
