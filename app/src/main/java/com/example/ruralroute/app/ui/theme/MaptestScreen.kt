@@ -252,6 +252,7 @@ fun MapTestScreen(
                                     latitude = selectedLocation!!.latitude,
                                     longitude = selectedLocation!!.longitude,
                                     isGpsVerified = accuracy != null,
+                                    gpsAccuracyMeters = accuracy?.toDouble(),
                                     lastVisit = System.currentTimeMillis()
                                 )
 
@@ -303,37 +304,25 @@ fun MapTestScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = firstName,
-                        onValueChange = { firstName = it },
-                        label = { Text("Nome") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = lastName,
-                        onValueChange = { lastName = it },
-                        label = { Text("Cognome") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = street,
-                        onValueChange = { street = it },
-                        label = { Text("Via / Indirizzo") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = houseNumber,
-                        onValueChange = { houseNumber = it },
-                        label = { Text("Numero civico (facoltativo)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = street,
+                            onValueChange = { street = it },
+                            label = { Text("Via") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.68f)
+                        )
+                        OutlinedTextField(
+                            value = houseNumber,
+                            onValueChange = { houseNumber = it.filter { char -> char.isDigit() || char.isLetter() || char == '/' } },
+                            label = { Text("Civico") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                            ),
+                            modifier = Modifier.weight(0.32f)
+                        )
+                    }
 
                     OutlinedTextField(
                         value = municipality,
@@ -363,16 +352,14 @@ fun MapTestScreen(
                 TextButton(
                     onClick = {
                         if (
-                            firstName.isBlank() ||
-                            lastName.isBlank() ||
                             street.isBlank() ||
                             municipality.isBlank()
                         ) {
                             formError =
-                                "Compila nome, cognome, indirizzo e comune."
+                                "Compila indirizzo e comune."
                         } else {
                             val address = AddressEntity(
-                                recipientName = "$firstName $lastName".trim(),
+                                recipientName = "",
                                 street = street.trim(),
                                 houseNumber = houseNumber.trim().ifBlank { null },
                                 municipality = municipality.trim(),
@@ -389,8 +376,6 @@ fun MapTestScreen(
                             confirmed = true
                             message = "Indirizzo salvato nell'archivio."
 
-                            firstName = ""
-                            lastName = ""
                             street = ""
                             houseNumber = ""
                             municipality = ""
