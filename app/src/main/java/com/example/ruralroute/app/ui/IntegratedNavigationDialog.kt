@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ fun IntegratedNavigationDialog(
     destinationLatitude: Double?,
     destinationLongitude: Double?,
     avoidTolls: Boolean,
+    isReturnToStart: Boolean = false,
     onDelivered: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -79,6 +81,7 @@ fun IntegratedNavigationDialog(
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var lastRouteRequest by remember { mutableLongStateOf(0L) }
+    var recalcTrigger by remember { mutableIntStateOf(0) }
     val cameraState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(
             destination ?: LatLng(40.977, 14.230),
@@ -126,7 +129,7 @@ fun IntegratedNavigationDialog(
     DisposableEffect(Unit) {
         val engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.ITALIAN
+                engineLanguage@ run { tts?.setLanguage(Locale.ITALIAN) }
             }
         }
         tts = engine
@@ -152,7 +155,7 @@ fun IntegratedNavigationDialog(
         }
     }
 
-    LaunchedEffect(currentLocation, destination) {
+    LaunchedEffect(currentLocation, destination, recalcTrigger) {
         val origin = currentLocation ?: return@LaunchedEffect
         val target = destination ?: return@LaunchedEffect
         val now = System.currentTimeMillis()
@@ -251,19 +254,14 @@ fun IntegratedNavigationDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDelivered) { Text("Segna come consegnato") }
+            Button(onClick = onDelivered) { Text(if (isReturnToStart) "Fine navigazione" else "Segna come consegnato") }
         },
         dismissButton = {
             Row {
                 OutlinedButton(onClick = {
                     lastRouteRequest = 0L
-                    val origin = currentLocation
-                    val target = destination
-                    if (origin != null && target != null) {
-                        isLoading = true
-                        // Il ricalcolo viene eseguito dal normale ciclo di aggiornamento GPS.
-                        route = null
-                    }
+                    recalcTrigger += 1
+                    route = null
                 }) { Text("Ricalcola") }
                 OutlinedButton(onClick = onDismiss) { Text("Chiudi") }
             }
