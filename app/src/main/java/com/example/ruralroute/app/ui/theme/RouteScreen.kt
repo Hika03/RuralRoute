@@ -202,6 +202,7 @@ private fun RouteStopsContent(
 ) {
     val context = LocalContext.current
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
+    val priorityCircles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
 
     var addressInput by remember { mutableStateOf("") }
@@ -673,9 +674,48 @@ private fun RouteStopsContent(
                                     optimizationMessage = "Coordinate non trovate per ${missing.size} fermate: ${missing.take(3).joinToString()}. Correggi gli indirizzi prima di ottimizzare."
                                 } else {
                                     optimizationMessage = "Ottimizzazione stradale OSRM in corso…"
-                                    val orderedIds = OsrmClient.optimize(LatLng(startLat, startLon), points, route?.avoidTolls != false)
+                                    val remaining = points.toMutableList()
+                                    val groups = mutableListOf<List<Pair<Long, LatLng>>>()
+                                    for (circle in priorityCircles.sortedBy { it.priority }) {
+                                        val inside = remaining.filter { (_, point) ->
+                                            val distance = FloatArray(1)
+                                            Location.distanceBetween(
+                                                point.latitude, point.longitude,
+                                                circle.centerLatitude, circle.centerLongitude,
+                                                distance
+                                            )
+                                            distance[0] <= circle.radiusMeters
+                                        }
+                                        if (inside.isNotEmpty()) {
+                                            groups += inside
+                                            remaining.removeAll(inside.toSet())
+                                        }
+                                    }
+                                    if (remaining.isNotEmpty()) groups += remaining
+
+                                    var currentPoint = LatLng(startLat, startLon)
+                                    val orderedIds = mutableListOf<Long>()
+                                    for ((groupIndex, group) in groups.withIndex()) {
+                                        val groupOrder = if (group.size > 1) {
+                                            OsrmClient.optimize(
+                                                currentPoint,
+                                                group,
+                                                route?.avoidTolls != false
+                                            )
+                                        } else {
+                                            listOf(group.first().first)
+                                        }
+                                        orderedIds += groupOrder
+                                        val lastId = groupOrder.last()
+                                        currentPoint = group.first { it.first == lastId }.second
+                                        if (groupIndex < groups.lastIndex) delay(1100L)
+                                    }
                                     routeViewModel.saveNavigationOrder(orderedIds)
-                                    optimizationMessage = "Ordine stradale ottimizzato. Controlla la sequenza e poi conferma l'ordine di caricamento."
+                                    optimizationMessage = if (priorityCircles.isEmpty()) {
+                                        "Ordine stradale ottimizzato. Controlla la sequenza e poi conferma l'ordine di caricamento."
+                                    } else {
+                                        "Percorso ottimizzato rispettando l'ordine delle aree prioritarie. Controlla la sequenza e conferma l'ordine di caricamento."
+                                    }
                                 }
                             } catch (exception: Exception) {
                                 optimizationMessage = "Ottimizzazione non riuscita: ${exception.message ?: "errore OSRM"}"
