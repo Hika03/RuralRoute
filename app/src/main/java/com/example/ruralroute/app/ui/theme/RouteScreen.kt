@@ -890,7 +890,8 @@ private fun StopDetailsDialog(
                         } else {
                             Uri.encode("$street $number, $municipality")
                         }
-                        val uri = Uri.parse("google.navigation:q=$destination")
+                        val avoid = if (avoidTolls) "&avoid=t" else ""
+                        val uri = Uri.parse("google.navigation:q=$destination$avoid")
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                         }.onFailure {
