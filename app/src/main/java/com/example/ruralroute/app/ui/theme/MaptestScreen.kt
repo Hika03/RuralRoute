@@ -153,6 +153,18 @@ fun MapTestScreen(
         }
     }
 
+    LaunchedEffect(addressToUpdate?.id) {
+        if (addressToUpdate == null) {
+            val fineGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarseGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (fineGranted || coarseGranted) getCurrentLocation()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
 
         GoogleMap(
