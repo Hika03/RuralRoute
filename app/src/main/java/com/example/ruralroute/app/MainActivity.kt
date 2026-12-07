@@ -20,6 +20,7 @@ import com.example.ruralroute.app.data.AppDatabase
 import com.example.ruralroute.app.data.RouteRepository
 import com.example.ruralroute.app.ui.AddressArchiveScreen
 import com.example.ruralroute.app.ui.MapTestScreen
+import com.example.ruralroute.app.ui.GithubSyncSettingsScreen
 import com.example.ruralroute.app.ui.RouteScreen
 import com.example.ruralroute.app.ui.theme.RuralRouteTheme
 import com.google.android.libraries.places.api.Places
@@ -96,7 +97,13 @@ class MainActivity : ComponentActivity() {
                         onArchive = {
                             currentScreen = "archive"
                         },
-                        onSettings = { }
+                        onSettings = {
+                            currentScreen = "settings"
+                        }
+                    )
+
+                    "settings" -> GithubSyncSettingsScreen(
+                        onBack = { currentScreen = "home" }
                     )
 
                     "routes" -> RouteScreen(
