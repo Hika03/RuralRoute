@@ -755,7 +755,11 @@ private fun RouteStopsContent(
             avoidTolls = route?.avoidTolls != false,
             onDelivered = {
                 routeViewModel.updateStop(target.copy(isDelivered = true, deliveryOutcome = "Consegnato"))
-                integratedNavigationStop = null
+                val followingStop = stops.firstOrNull { !it.isDelivered && it.id != target.id }
+                integratedNavigationStop = followingStop
+                if (followingStop == null && route?.startLatitude != null && route.startLongitude != null) {
+                    integratedNavigationToStart = true
+                }
             },
             onDismiss = { integratedNavigationStop = null }
         )
