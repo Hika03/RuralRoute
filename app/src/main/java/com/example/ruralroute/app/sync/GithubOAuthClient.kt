@@ -62,7 +62,7 @@ class GithubOAuthClient(
 
         while (System.currentTimeMillis() < expiresAt) {
             delay(interval * 1000L)
-            onWaiting(interval)
+            withContext(Dispatchers.Main) { onWaiting(interval) }
 
             val response = postForm(
                 ACCESS_TOKEN_URL,
@@ -115,6 +115,11 @@ class GithubOAuthClient(
     suspend fun refresh(tokens: GithubTokens): GithubTokens = withContext(Dispatchers.IO) {
         val refreshToken = tokens.refreshToken
             ?: throw GithubOAuthException("È necessario collegare nuovamente GitHub.")
+        if (tokens.refreshTokenExpiresAt != null &&
+            tokens.refreshTokenExpiresAt <= System.currentTimeMillis()
+        ) {
+            throw GithubOAuthException("La sessione GitHub è scaduta. Collega nuovamente l'account.")
+        }
         val response = postForm(
             ACCESS_TOKEN_URL,
             mapOf(
