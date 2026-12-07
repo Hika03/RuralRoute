@@ -182,7 +182,7 @@ fun GithubSyncSettingsScreen(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                "Nota: il collegamento autorizza GitHub, ma la sincronizzazione automatica dei dati dell'archivio verrà attivata nel passaggio successivo. Scollegare qui elimina i token da questo telefono; per revocare l'autorizzazione GitHub, usa anche le impostazioni delle applicazioni autorizzate nel tuo account GitHub.",
+                "La sincronizzazione parte automaticamente all'apertura dell'app e quando l'archivio cambia, se il telefono è online. Puoi anche avviarla manualmente da qui. Scollegare qui elimina i token da questo telefono; per revocare l'autorizzazione GitHub, usa anche le impostazioni delle applicazioni autorizzate nel tuo account GitHub.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary
             )
