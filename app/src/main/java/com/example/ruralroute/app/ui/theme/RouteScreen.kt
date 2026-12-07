@@ -622,7 +622,7 @@ private fun RouteStopsContent(
         if (nextStop == null && route?.startLatitude != null && route.startLongitude != null) {
             OutlinedButton(
                 onClick = {
-                    val destination = "\${route.startLatitude},\${route.startLongitude}"
+                    val destination = "${route.startLatitude},${route.startLongitude}"
                     val avoid = if (route.avoidTolls) "&avoid=t" else ""
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$destination$avoid")))
@@ -789,7 +789,7 @@ private fun RouteMapPanel(
                         state = rememberUpdatedMarkerState(
                             position = LatLng(stop.latitude, stop.longitude)
                         ),
-                        title = "\${stop.insertionNumber}. \${stop.street} \${stop.houseNumber}"
+                        title = "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}"
                     )
                 }
             }
