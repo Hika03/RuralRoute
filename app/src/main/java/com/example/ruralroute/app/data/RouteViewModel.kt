@@ -27,20 +27,59 @@ class RouteViewModel(
     var activeRouteId by mutableStateOf<Long?>(null)
         private set
 
+    var activeRoute by mutableStateOf<DeliveryRouteEntity?>(null)
+        private set
+
     fun createRoute(name: String) {
         if (name.isBlank()) return
 
         viewModelScope.launch {
-            activeRouteId = repository.createRoute(name.trim())
+            val id = repository.createRoute(name.trim())
+            activeRouteId = id
+            activeRoute = repository.getRoute(id)
         }
     }
 
     fun openRoute(routeId: Long) {
         activeRouteId = routeId
+        viewModelScope.launch { activeRoute = repository.getRoute(routeId) }
     }
 
     fun closeRoute() {
         activeRouteId = null
+        activeRoute = null
+    }
+
+    fun setStartLocation(latitude: Double, longitude: Double) {
+        val route = activeRoute ?: return
+        val updated = route.copy(startLatitude = latitude, startLongitude = longitude)
+        activeRoute = updated
+        viewModelScope.launch { repository.updateRoute(updated) }
+    }
+
+    fun setAvoidTolls(avoid: Boolean) {
+        val route = activeRoute ?: return
+        val updated = route.copy(avoidTolls = avoid)
+        activeRoute = updated
+        viewModelScope.launch { repository.updateRoute(updated) }
+    }
+
+    fun confirmRoute() {
+        val route = activeRoute ?: return
+        val updated = route.copy(isConfirmed = true)
+        activeRoute = updated
+        viewModelScope.launch { repository.updateRoute(updated) }
+    }
+
+    fun saveNavigationOrder(orderedStopIds: List<Long>) {
+        val routeId = activeRouteId ?: return
+        viewModelScope.launch {
+            repository.saveNavigationOrder(routeId, orderedStopIds)
+            val route = activeRoute ?: return@launch
+            val updated = route.copy(isOptimized = true, optimizedAt = System.currentTimeMillis())
+            activeRoute = updated
+            repository.updateRoute(updated)
+        }
     }
 
     fun addStop(
