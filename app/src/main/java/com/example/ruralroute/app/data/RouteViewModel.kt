@@ -34,6 +34,7 @@ class RouteViewModel(
         if (name.isBlank()) return
 
         viewModelScope.launch {
+            activeRoute = null
             val id = repository.createRoute(name.trim())
             activeRouteId = id
             activeRoute = repository.getRoute(id)
@@ -42,6 +43,7 @@ class RouteViewModel(
 
     fun openRoute(routeId: Long) {
         activeRouteId = routeId
+        activeRoute = null
         viewModelScope.launch { activeRoute = repository.getRoute(routeId) }
     }
 
@@ -128,6 +130,12 @@ class RouteViewModel(
                 notes = notes,
                 packageCount = packageCount
             )
+            val route = activeRoute ?: repository.getRoute(routeId)
+            if (route?.isConfirmed == true) {
+                val reopened = route.copy(isConfirmed = false)
+                activeRoute = reopened
+                repository.updateRoute(reopened)
+            }
         }
     }
 
