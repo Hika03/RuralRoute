@@ -125,7 +125,12 @@ class MainActivity : ComponentActivity() {
                         initialLatitude = pickedLatitude,
                         initialLongitude = pickedLongitude,
                         initialAccuracy = pickedAccuracy,
-                        openNewAddressDialog = pickedLatitude != null && pickedLongitude != null
+                        openNewAddressDialog = pickedLatitude != null && pickedLongitude != null,
+                        onLocationSelectionConsumed = {
+                            pickedLatitude = null
+                            pickedLongitude = null
+                            pickedAccuracy = null
+                        }
                     )
 
                     "map" -> MapTestScreen(
