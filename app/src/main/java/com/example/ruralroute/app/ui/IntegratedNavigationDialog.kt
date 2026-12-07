@@ -129,7 +129,7 @@ fun IntegratedNavigationDialog(
     DisposableEffect(Unit) {
         val engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                engineLanguage@ run { tts?.setLanguage(Locale.ITALIAN) }
+                tts?.setLanguage(Locale.ITALIAN)
             }
         }
         tts = engine
