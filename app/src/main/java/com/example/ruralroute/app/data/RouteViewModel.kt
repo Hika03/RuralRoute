@@ -80,6 +80,17 @@ class RouteViewModel(
         }
     }
 
+    fun confirmLoadingOrder(orderedStopIds: List<Long>) {
+        val routeId = activeRouteId ?: return
+        viewModelScope.launch {
+            repository.saveNavigationOrder(routeId, orderedStopIds)
+            val route = activeRoute ?: repository.getRoute(routeId) ?: return@launch
+            val updated = route.copy(isConfirmed = true)
+            activeRoute = updated
+            repository.updateRoute(updated)
+        }
+    }
+
     fun saveNavigationOrder(orderedStopIds: List<Long>) {
         val routeId = activeRouteId ?: return
         viewModelScope.launch {
