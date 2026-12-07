@@ -732,6 +732,10 @@ private fun RouteStopsContent(
             stop = stop,
             avoidTolls = route?.avoidTolls != false,
             onDismiss = { stopInDetails = null },
+            onStartIntegratedNavigation = {
+                integratedNavigationStop = stop
+                stopInDetails = null
+            },
             onSave = { updated ->
                 routeViewModel.updateStop(updated)
                 stopInDetails = null
@@ -742,6 +746,33 @@ private fun RouteStopsContent(
             }
         )
     }
+
+    integratedNavigationStop?.let { target ->
+        IntegratedNavigationDialog(
+            destinationAddress = "${target.street} ${target.houseNumber}, ${target.municipality}, Italia",
+            destinationLatitude = target.latitude,
+            destinationLongitude = target.longitude,
+            avoidTolls = route?.avoidTolls != false,
+            onDelivered = {
+                routeViewModel.updateStop(target.copy(isDelivered = true, deliveryOutcome = "Consegnato"))
+                integratedNavigationStop = null
+            },
+            onDismiss = { integratedNavigationStop = null }
+        )
+    }
+
+    if (integratedNavigationToStart && route?.startLatitude != null && route.startLongitude != null) {
+        IntegratedNavigationDialog(
+            destinationAddress = "Punto di partenza del giro",
+            destinationLatitude = route.startLatitude,
+            destinationLongitude = route.startLongitude,
+            avoidTolls = route.avoidTolls,
+            isReturnToStart = true,
+            onDelivered = { integratedNavigationToStart = false },
+            onDismiss = { integratedNavigationToStart = false }
+        )
+    }
+
 }
 
 @Composable
@@ -966,6 +997,7 @@ private fun StopDetailsDialog(
     stop: RouteStopEntity,
     avoidTolls: Boolean,
     onDismiss: () -> Unit,
+    onStartIntegratedNavigation: () -> Unit,
     onSave: (RouteStopEntity) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1023,6 +1055,10 @@ private fun StopDetailsDialog(
                     }
                 }
 
+                Button(
+                    onClick = onStartIntegratedNavigation,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Avvia navigazione integrata") }
                 OutlinedButton(
                     onClick = {
                         val destination = if (stop.latitude != null && stop.longitude != null) {
