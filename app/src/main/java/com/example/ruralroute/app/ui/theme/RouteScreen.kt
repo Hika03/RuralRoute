@@ -850,6 +850,7 @@ private fun RouteMapPanel(
                     )
                 }
             }
+            }
             Box(
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp)
             ) {
