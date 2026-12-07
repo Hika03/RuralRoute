@@ -82,6 +82,10 @@ class MainActivity : ComponentActivity() {
                 var addressForMap by remember {
                     mutableStateOf<AddressEntity?>(null)
                 }
+                var pickingArchiveLocation by remember { mutableStateOf(false) }
+                var pickedLatitude by remember { mutableStateOf<Double?>(null) }
+                var pickedLongitude by remember { mutableStateOf<Double?>(null) }
+                var pickedAccuracy by remember { mutableStateOf<Double?>(null) }
 
                 when (currentScreen) {
                     "home" -> HomeScreen(
@@ -114,16 +118,22 @@ class MainActivity : ComponentActivity() {
                             currentScreen = "map"
                         },
                         onChooseLocationOnMap = {
+                            pickingArchiveLocation = true
                             addressForMap = null
                             currentScreen = "map"
-                        }
+                        },
+                        initialLatitude = pickedLatitude,
+                        initialLongitude = pickedLongitude,
+                        initialAccuracy = pickedAccuracy,
+                        openNewAddressDialog = pickedLatitude != null && pickedLongitude != null
                     )
 
                     "map" -> MapTestScreen(
                         onBack = {
-                            if (addressForMap != null) {
+                            if (addressForMap != null || pickingArchiveLocation) {
                                 currentScreen = "archive"
                                 addressForMap = null
+                                pickingArchiveLocation = false
                             } else {
                                 currentScreen = "home"
                             }
@@ -133,7 +143,14 @@ class MainActivity : ComponentActivity() {
                         onAddressLocationUpdated = {
                             addressForMap = null
                             currentScreen = "archive"
-                        }
+                        },
+                        onLocationPicked = if (pickingArchiveLocation) { lat, lng, accuracy ->
+                            pickedLatitude = lat
+                            pickedLongitude = lng
+                            pickedAccuracy = accuracy?.toDouble()
+                            pickingArchiveLocation = false
+                            currentScreen = "archive"
+                        } else null
                     )
                 }
             }
