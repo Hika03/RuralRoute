@@ -41,7 +41,8 @@ private const val GITHUB_OAUTH_CLIENT_ID = "Ov23liCVv2WtWDFBKIkT"
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun GithubSyncSettingsScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSyncRequested: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val tokenStore = remember { GithubTokenStore(context) }
@@ -139,6 +140,7 @@ fun GithubSyncSettingsScreen(
                                 isConnecting = false
                                 userCode = null
                                 status = "Account GitHub collegato correttamente."
+                                onSyncRequested()
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (exception: Exception) {
@@ -157,6 +159,12 @@ fun GithubSyncSettingsScreen(
                     "Per usare il secondo telefono, ripeti il collegamento anche lì con lo stesso account GitHub.",
                     style = MaterialTheme.typography.bodyMedium
                 )
+                Button(
+                    onClick = onSyncRequested,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Sincronizza archivio adesso")
+                }
                 OutlinedButton(
                     onClick = { showDisconnectDialog = true },
                     modifier = Modifier.fillMaxWidth()
