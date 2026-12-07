@@ -19,6 +19,7 @@ import com.example.ruralroute.app.data.AddressRepository
 import com.example.ruralroute.app.data.AppDatabase
 import com.example.ruralroute.app.data.RouteRepository
 import com.example.ruralroute.app.ui.AddressArchiveScreen
+import com.example.ruralroute.app.ui.AddressDraft
 import com.example.ruralroute.app.ui.MapTestScreen
 import com.example.ruralroute.app.ui.GithubSyncSettingsScreen
 import com.example.ruralroute.app.ui.RouteScreen
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf<AddressEntity?>(null)
                 }
                 var pickingArchiveLocation by remember { mutableStateOf(false) }
+                var pendingAddressDraft by remember { mutableStateOf<AddressDraft?>(null) }
                 var pickedLatitude by remember { mutableStateOf<Double?>(null) }
                 var pickedLongitude by remember { mutableStateOf<Double?>(null) }
                 var pickedAccuracy by remember { mutableStateOf<Double?>(null) }
@@ -124,19 +126,22 @@ class MainActivity : ComponentActivity() {
                             addressForMap = address
                             currentScreen = "map"
                         },
-                        onChooseLocationOnMap = {
+                        onChooseLocationOnMap = { draft ->
+                            pendingAddressDraft = draft
                             pickingArchiveLocation = true
                             addressForMap = null
                             currentScreen = "map"
                         },
+                        initialDraft = pendingAddressDraft,
                         initialLatitude = pickedLatitude,
                         initialLongitude = pickedLongitude,
                         initialAccuracy = pickedAccuracy,
-                        openNewAddressDialog = pickedLatitude != null && pickedLongitude != null,
+                        openNewAddressDialog = pendingAddressDraft != null || (pickedLatitude != null && pickedLongitude != null),
                         onLocationSelectionConsumed = {
                             pickedLatitude = null
                             pickedLongitude = null
                             pickedAccuracy = null
+                            pendingAddressDraft = null
                         }
                     )
 
