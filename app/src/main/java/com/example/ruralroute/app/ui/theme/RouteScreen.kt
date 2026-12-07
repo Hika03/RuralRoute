@@ -401,11 +401,17 @@ private fun RouteStopsContent(
     }
 
     fun selectArchiveAddress(address: AddressEntity) {
+        val typedStreet = parsed.street.trim()
         val typedNumber = parsed.houseNumber.trim()
         val typedMunicipality = parsed.municipality.trim()
+        val exactStreet = typedStreet.isNotBlank() && typedStreet.equals(address.street.trim(), true)
         val exactNumber = typedNumber.isNotBlank() && typedNumber.equals(address.houseNumber.orEmpty().trim(), true)
         val exactMunicipality = typedMunicipality.isNotBlank() && typedMunicipality.equals(address.municipality.trim(), true)
 
+        if (!exactStreet) {
+            message = "La via non coincide esattamente. Le coordinate archiviate si usano solo con via, civico e comune identici."
+            return
+        }
         if (!exactNumber) {
             message = "La strada corrisponde, ma il civico digitato è diverso o mancante. Non riutilizzo le coordinate di un altro civico."
             return
