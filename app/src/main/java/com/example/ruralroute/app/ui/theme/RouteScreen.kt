@@ -585,9 +585,17 @@ private fun RouteStopsContent(
         }
 
         HorizontalDivider(Modifier.padding(vertical = 7.dp))
+        val deliveredCount = stops.count { it.isDelivered }
+        val remainingCount = stops.size - deliveredCount
+        val deliveryProgress = if (stops.isEmpty()) 0f else deliveredCount.toFloat() / stops.size.toFloat()
         Text(
             "Fermate: ${stops.size} · Pacchi: ${stops.sumOf { it.packageCount }}",
             style = MaterialTheme.typography.titleMedium
+        )
+        Text("Consegnate: $deliveredCount · Da consegnare: $remainingCount", style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(
+            progress = { deliveryProgress },
+            modifier = Modifier.fillMaxWidth()
         )
         Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
         val nextStop = stops.firstOrNull { !it.isDelivered }
@@ -653,6 +661,7 @@ private fun RouteStopsContent(
     stopInDetails?.let { stop ->
         StopDetailsDialog(
             stop = stop,
+            avoidTolls = route?.avoidTolls != false,
             onDismiss = { stopInDetails = null },
             onSave = { updated ->
                 routeViewModel.updateStop(updated)
@@ -815,6 +824,7 @@ private fun RouteMapPanel(
 @Composable
 private fun StopDetailsDialog(
     stop: RouteStopEntity,
+    avoidTolls: Boolean,
     onDismiss: () -> Unit,
     onSave: (RouteStopEntity) -> Unit,
     onDelete: () -> Unit
