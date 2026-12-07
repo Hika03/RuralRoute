@@ -228,12 +228,6 @@ private fun EditAddressDialog(
                 )
                 HorizontalDivider()
                 Text("Coordinate GPS", style = MaterialTheme.typography.titleSmall)
-                OutlinedButton(
-                    onClick = onChooseLocationOnMap,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Scegli posizione sulla mappa")
-                }
                 GpsCoordinateEditor(
                     latitude = latitude,
                     longitude = longitude,
@@ -341,6 +335,12 @@ private fun NewAddressDialog(
                 )
                 HorizontalDivider()
                 Text("Coordinate GPS", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(
+                    onClick = onChooseLocationOnMap,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Scegli posizione sulla mappa")
+                }
                 GpsCoordinateEditor(
                     latitude = latitude,
                     longitude = longitude,
