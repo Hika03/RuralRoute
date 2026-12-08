@@ -913,6 +913,7 @@ private fun RouteStopsContent(
                     if (startLat == null || startLon == null) {
                         optimizationMessage = "Imposta prima il punto di partenza con il GPS."
                     } else {
+                        routeViewModel.resetOptimizationStatus()
                         coroutineScope.launch {
                             isOptimizingRoute = true
                             optimizationMessage = "Preparo le coordinate delle fermate…"
