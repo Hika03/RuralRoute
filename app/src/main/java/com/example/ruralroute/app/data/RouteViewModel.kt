@@ -30,12 +30,12 @@ class RouteViewModel(
     var activeRoute by mutableStateOf<DeliveryRouteEntity?>(null)
         private set
 
-    fun createRoute(name: String) {
+    fun createRoute(name: String, avoidTolls: Boolean = true) {
         if (name.isBlank()) return
 
         viewModelScope.launch {
             activeRoute = null
-            val id = repository.createRoute(name.trim())
+            val id = repository.createRoute(name.trim(), avoidTolls)
             activeRouteId = id
             activeRoute = repository.getRoute(id)
         }
