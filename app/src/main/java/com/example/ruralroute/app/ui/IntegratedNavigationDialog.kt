@@ -2,6 +2,8 @@ package com.example.ruralroute.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.location.Location
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -323,6 +325,24 @@ fun IntegratedNavigationDialog(
                 }
                 if (error.isNotBlank()) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (destination != null) {
+                    Button(
+                        onClick = {
+                            val query = "${destination!!.latitude},${destination!!.longitude}"
+                            val avoid = if (avoidTolls) "&avoid=t" else ""
+                            val navigationUri = Uri.parse("google.navigation:q=${Uri.encode(query)}$avoid")
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, navigationUri))
+                            }.onFailure {
+                                val fallbackUri = Uri.parse("geo:0,0?q=${Uri.encode(destinationAddress)}")
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri))
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Avvia con Google Maps") }
                 }
                 OutlinedButton(
                     onClick = { showSaveLocationForm = !showSaveLocationForm; saveLocationError = "" },
