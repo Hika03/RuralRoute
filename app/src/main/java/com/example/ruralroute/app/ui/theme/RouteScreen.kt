@@ -749,7 +749,7 @@ private fun RouteStopsContent(
                     Surface(
                         modifier = Modifier.width(42.dp).height(4.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(50)
+                        shape = RoundedCornerShape(50.dp)
                     ) {}
                 }
             }
@@ -1100,7 +1100,12 @@ private fun RouteStopsContent(
                 stopInDetails = null
             },
             onSave = { updated ->
-                routeViewModel.updateStop(updated)
+                val onlyDeliveryStateChanged =
+                    updated.copy(
+                        isDelivered = stop.isDelivered,
+                        deliveryOutcome = stop.deliveryOutcome
+                    ) == stop
+                routeViewModel.updateStop(updated, invalidateOptimization = !onlyDeliveryStateChanged)
                 stopInDetails = null
             },
             onDelete = {
