@@ -183,6 +183,7 @@ fun RouteScreen(
         } else {
             RouteStopsContent(
                 routeId = activeRouteId,
+                addressViewModel = addressViewModel,
                 routeViewModel = routeViewModel,
                 addresses = addresses,
                 placesClient = placesClient,
@@ -195,6 +196,7 @@ fun RouteScreen(
 @Composable
 private fun RouteStopsContent(
     routeId: Long,
+    addressViewModel: AddressViewModel,
     routeViewModel: RouteViewModel,
     addresses: List<AddressEntity>,
     placesClient: PlacesClient?,
