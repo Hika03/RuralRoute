@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -240,7 +242,7 @@ fun IntegratedNavigationDialog(
         title = { Text("Navigazione integrata") },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(640.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -271,7 +273,7 @@ fun IntegratedNavigationDialog(
                     }
                 }
                 GoogleMap(
-                    modifier = Modifier.fillMaxWidth().height(300.dp),
+                    modifier = Modifier.fillMaxWidth().height(if (showSaveLocationForm) 190.dp else 300.dp),
                     cameraPositionState = cameraState
                 ) {
                     currentLocation?.let {
@@ -344,6 +346,10 @@ fun IntegratedNavigationDialog(
                     ) { Text("Salva indirizzo e coordinate") }
                     if (saveLocationError.isNotBlank()) Text(saveLocationError, style = MaterialTheme.typography.bodySmall, color = if (saveLocationError.startsWith("Posizione")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 }
+                Text(
+                    "Quando Google non trova un indirizzo, RuralRoute prova anche OpenStreetMap/Nominatim. Dati cartografici © OpenStreetMap contributors.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(
                     "Il percorso viene aggiornato periodicamente usando la posizione GPS. Tieni il telefono fissato in sicurezza e rispetta la segnaletica.",
                     style = MaterialTheme.typography.bodySmall
