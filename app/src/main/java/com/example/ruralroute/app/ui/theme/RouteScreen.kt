@@ -905,6 +905,7 @@ private fun RouteStopsContent(
         StopDetailsDialog(
             stop = stop,
             avoidTolls = avoidTollsSetting,
+            canNavigate = route?.isOptimized == true,
             onDismiss = { stopInDetails = null },
             onStartIntegratedNavigation = {
                 officialNavigationStop = stop
@@ -1129,6 +1130,7 @@ private fun PriorityCircleEditor(
 private fun StopDetailsDialog(
     stop: RouteStopEntity,
     avoidTolls: Boolean,
+    canNavigate: Boolean,
     onDismiss: () -> Unit,
     onStartIntegratedNavigation: () -> Unit,
     onSave: (RouteStopEntity) -> Unit,
@@ -1188,29 +1190,31 @@ private fun StopDetailsDialog(
                     }
                 }
 
-                Button(
-                    onClick = onStartIntegratedNavigation,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Avvia navigazione") }
-                OutlinedButton(
-                    onClick = {
-                        val destination = if (stop.latitude != null && stop.longitude != null) {
-                            stop.latitude.toString() + "," + stop.longitude.toString()
-                        } else {
-                            Uri.encode("$street $number, $municipality")
-                        }
-                        val avoid = if (avoidTolls) "&avoid=t" else ""
-                        val uri = Uri.parse("google.navigation:q=$destination$avoid")
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }.onFailure {
-                            val fallbackQuery = Uri.encode("$street $number, $municipality")
-                            val fallback = Uri.parse("geo:0,0?q=$fallbackQuery")
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, fallback)) }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Avvia navigazione con Google Maps") }
+                if (canNavigate) {
+                    Button(
+                        onClick = onStartIntegratedNavigation,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Avvia navigazione") }
+                    OutlinedButton(
+                        onClick = {
+                            val destination = if (stop.latitude != null && stop.longitude != null) {
+                                stop.latitude.toString() + "," + stop.longitude.toString()
+                            } else {
+                                Uri.encode("$street $number, $municipality")
+                            }
+                            val avoid = if (avoidTolls) "&avoid=t" else ""
+                            val uri = Uri.parse("google.navigation:q=$destination$avoid")
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            }.onFailure {
+                                val fallbackQuery = Uri.encode("$street $number, $municipality")
+                                val fallback = Uri.parse("geo:0,0?q=$fallbackQuery")
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, fallback)) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Avvia navigazione con Google Maps") }
+                }
                 if (stop.latitude != null && stop.longitude != null) {
                     Text("Coordinate: ${stop.latitude}, ${stop.longitude}", style = MaterialTheme.typography.bodySmall)
                 } else {
