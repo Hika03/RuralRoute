@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.ruralroute.app.data.DeliveryRouteEntity
 import com.example.ruralroute.app.data.PriorityCircleEntity
@@ -374,7 +375,7 @@ private fun RouteStopsContent(
                     notes = notes,
                     packageCount = packageCount.toIntOrNull()?.coerceAtLeast(1) ?: 1
                 )
-                message = "$source aggiunto al giro. Non è stato salvato nell'archivio permanente."
+                message = "$source aggiunto al giro ✓"
                 clearFields()
             }
         }
@@ -724,7 +725,7 @@ private fun RouteStopsContent(
                                     notes = "",
                                     packageCount = 1
                                 )
-                                message = "Nuova fermata aggiunta al giro. Aprila per inserire note e numero pacchi."
+                                message = "Fermata aggiunta al giro ✓ Aprila per inserire note e numero pacchi."
                             }
                             clearFields()
                         }
@@ -797,13 +798,39 @@ private fun RouteStopsContent(
 
                                     var currentPoint = LatLng(startLat, startLon)
                                     val orderedIds = mutableListOf<Long>()
+                                    var usedFallbackOptimization = false
                                     for ((groupIndex, group) in groups.withIndex()) {
                                         val groupOrder = if (group.size > 1) {
-                                            OsrmClient.optimize(
-                                                currentPoint,
-                                                group,
-                                                avoidTollsSetting
-                                            )
+                                            try {
+                                                OsrmClient.optimize(
+                                                    currentPoint,
+                                                    group,
+                                                    avoidTollsSetting
+                                                )
+                                            } catch (_: Exception) {
+                                                // Se il servizio OSRM Trip non risponde o non riesce
+                                                // a collegare tutti i punti, usa il punto più vicino
+                                                // come scelta successiva, così il giro resta avviabile.
+                                                usedFallbackOptimization = true
+                                                val pending = group.toMutableList()
+                                                val fallbackOrder = mutableListOf<Long>()
+                                                var cursor = currentPoint
+                                                while (pending.isNotEmpty()) {
+                                                    val nearest = pending.minByOrNull { (_, point) ->
+                                                        val distance = FloatArray(1)
+                                                        Location.distanceBetween(
+                                                            cursor.latitude, cursor.longitude,
+                                                            point.latitude, point.longitude,
+                                                            distance
+                                                        )
+                                                        distance[0]
+                                                    } ?: break
+                                                    fallbackOrder += nearest.first
+                                                    cursor = nearest.second
+                                                    pending.remove(nearest)
+                                                }
+                                                fallbackOrder
+                                            }
                                         } else {
                                             listOf(group.first().first)
                                         }
@@ -813,10 +840,12 @@ private fun RouteStopsContent(
                                         if (groupIndex < groups.lastIndex) delay(1100L)
                                     }
                                     routeViewModel.saveNavigationOrder(orderedIds)
-                                    optimizationMessage = if (priorityCircles.isEmpty()) {
-                                        "Ordine delle fermate ottimizzato."
-                                    } else {
-                                        "Percorso ottimizzato rispettando le aree prioritarie."
+                                    optimizationMessage = when {
+                                        usedFallbackOptimization ->
+                                            "Ordine calcolato con metodo alternativo: OSRM non ha completato l'ottimizzazione stradale."
+                                        priorityCircles.isNotEmpty() ->
+                                            "Percorso ottimizzato rispettando le aree prioritarie."
+                                        else -> "Ordine delle fermate ottimizzato."
                                     }
                                 }
                             } catch (exception: Exception) {
@@ -838,18 +867,27 @@ private fun RouteStopsContent(
         }
         if (route?.isOptimized == true) {
             val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
-            Button(
-                onClick = {
-                    if (nextStop != null) {
+            if (nextStop != null) {
+                Button(
+                    onClick = {
                         officialNavigationStop = nextStop
                         temporaryReturnStop = null
                         integratedNavigationStop = nextStop
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "▶",
+                            color = Color(0xFF1A73E8),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontSize = 34.sp
+                        )
+                        Text("Avvia")
                     }
-                },
-                enabled = nextStop != null,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (nextStop == null) "Tutte le fermate consegnate" else "Avvia navigazione · prossima fermata")
+                }
+            } else {
+                Text("Tutte le fermate consegnate", modifier = Modifier.fillMaxWidth())
             }
             if (nextStop == null && route?.startLatitude != null && route.startLongitude != null) {
                 OutlinedButton(
