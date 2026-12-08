@@ -231,6 +231,18 @@ private fun RouteStopsContent(
     val priorityCircles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
 
+    LaunchedEffect(stops, pendingDetailsAfterInsertionNumber) {
+        if (pendingDetailsAfterInsertionNumber >= 0) {
+            val newlyAdded = stops.firstOrNull { it.insertionNumber > pendingDetailsAfterInsertionNumber }
+            if (newlyAdded != null) {
+                stopInDetails = newlyAdded
+                pendingDetailsAfterInsertionNumber = -1
+                isFullScreenSearch = false
+                isSheetExpanded = true
+            }
+        }
+    }
+
     var addressInput by remember { mutableStateOf("") }
     var isFullScreenSearch by remember { mutableStateOf(false) }
     var isSheetExpanded by remember { mutableStateOf(false) }
@@ -259,19 +271,6 @@ private fun RouteStopsContent(
         LocationServices.getFusedLocationProviderClient(context)
     }
     var gpsMessage by remember { mutableStateOf("") }
-
-    LaunchedEffect(stops, pendingDetailsAfterInsertionNumber) {
-        if (pendingDetailsAfterInsertionNumber >= 0) {
-            val newlyAdded = stops.firstOrNull { it.insertionNumber > pendingDetailsAfterInsertionNumber }
-            if (newlyAdded != null) {
-                stopInDetails = newlyAdded
-                pendingDetailsAfterInsertionNumber = -1
-                isFullScreenSearch = false
-                isSheetExpanded = true
-            }
-        }
-    }
-
 
     fun readCurrentLocation() {
         try {
@@ -1293,7 +1292,95 @@ private fun PriorityCircleEditor(
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text(if (addingCircle) "Annulla +" else "+ Aggiungi") }
-                    if (stop.latitude != null && stop.longitude != null) {
+                    OutlinedButton(
+                        onClick = {
+                            val latest = circles.maxByOrNull { it.priority }
+                            if (latest != null) {
+                                routeViewModel.deleteCircle(latest)
+                                message = "Cerchio di priorità ${latest.priority} rimosso."
+                            } else {
+                                message = "Non ci sono cerchi da rimuovere."
+                            }
+                        },
+                        enabled = circles.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("− Rimuovi") }
+                }
+            }
+        }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StopDetailsDialog(
+    stop: RouteStopEntity,
+    avoidTolls: Boolean,
+    canNavigate: Boolean,
+    onDismiss: () -> Unit,
+    onStartIntegratedNavigation: () -> Unit,
+    onSave: (RouteStopEntity) -> Unit,
+    onDelete: () -> Unit
+) {
+    var street by remember(stop.id) { mutableStateOf(stop.street) }
+    var number by remember(stop.id) { mutableStateOf(stop.houseNumber) }
+    var municipality by remember(stop.id) { mutableStateOf(stop.municipality) }
+    var notes by remember(stop.id) { mutableStateOf(stop.notes) }
+    var count by remember(stop.id) { mutableStateOf(stop.packageCount.toString()) }
+    val scroll = rememberScrollState()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fermata ${stop.insertionNumber}") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    "Numero inserimento: ${stop.insertionNumber}" +
+                        (stop.navigationNumber?.let { " · Numero navigazione: $it" } ?: " · Non ancora assegnata alla navigazione"),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(street, { street = it }, label = { Text("Via / strada") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(
+                    number,
+                    { number = it.filter { char -> char.isDigit() || char.isLetter() || char == '/' } },
+                    label = { Text("Numero civico") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(municipality, { municipality = it }, label = { Text("Comune") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text("$count pacchi", style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(
+                            notes,
+                            { notes = it },
+                            label = { Text("Note della fermata") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            count,
+                            { count = it.filter(Char::isDigit) },
+                            label = { Text("Numero pacchi") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                }
+
+                if (canNavigate) {
+                    Button(
+                        onClick = onStartIntegratedNavigation,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Avvia navigazione") }
+                }
+                if (stop.latitude != null && stop.longitude != null) {
                     Text("Coordinate: ${stop.latitude}, ${stop.longitude}", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Questa fermata non ha ancora coordinate salvate.", style = MaterialTheme.typography.bodySmall)
