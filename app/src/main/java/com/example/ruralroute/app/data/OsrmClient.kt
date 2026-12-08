@@ -156,7 +156,7 @@ object OsrmClient {
         val url = URL(
             "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=false&source=first&destination=last&overview=false&steps=false$exclude"
         )
-        val json = getJson(url)
+        val json = getJsonWithFallback(url)
         val waypoints = json.getJSONArray("waypoints")
         val orderedIndexes = (1 until waypoints.length()).map { inputIndex ->
             val waypoint = waypoints.getJSONObject(inputIndex)
