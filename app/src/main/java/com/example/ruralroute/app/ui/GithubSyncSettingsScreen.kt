@@ -64,7 +64,7 @@ fun GithubSyncSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Sincronizzazione GitHub") },
+                title = { Text("Impostazioni") },
                 navigationIcon = {
                     TextButton(onClick = onBack) { Text("Indietro") }
                 }
