@@ -896,6 +896,7 @@ private fun RouteStopsContent(
                 ) { Text("Rientra alla partenza") }
             }
         }
+        }
         val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
         val skippedStops = if (officialNumber != null && temporaryReturnStop == null) {
             stops.filter { stop ->
