@@ -715,6 +715,11 @@ private fun RouteStopsContent(
                                         missing += "${stop.street} ${stop.houseNumber}"
                                     } else {
                                         points += stop.id to point
+                                        if (stop.latitude == null || stop.longitude == null) {
+                                            routeViewModel.updateStop(
+                                                stop.copy(latitude = point.latitude, longitude = point.longitude)
+                                            )
+                                        }
                                     }
                                 }
                                 if (missing.isNotEmpty()) {
