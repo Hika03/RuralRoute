@@ -868,7 +868,7 @@ private fun RouteStopsContent(
         if (route?.isOptimized == true) {
             val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
             if (nextStop != null) {
-                Button(
+                TextButton(
                     onClick = {
                         officialNavigationStop = nextStop
                         temporaryReturnStop = null
