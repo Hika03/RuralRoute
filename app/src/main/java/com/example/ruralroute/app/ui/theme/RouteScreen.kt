@@ -603,7 +603,7 @@ private fun RouteStopsContent(
                     ) {
                         Column(Modifier.padding(10.dp)) {
                             Text("Fermata ${stop.insertionNumber} · ${stop.street} ${stop.houseNumber}", style = MaterialTheme.typography.titleSmall)
-                            Text("${stop.municipality} · ${stop.packageCount} pacchi", style = MaterialTheme.typography.bodySmall)
+                            Text(stop.municipality, style = MaterialTheme.typography.bodySmall)
                             Text("Seleziona per aggiornare il totale", style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -1308,7 +1308,7 @@ private fun StopDetailsDialog(
                 Button(
                     onClick = onStartIntegratedNavigation,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Avvia navigazione integrata") }
+                ) { Text("Avvia navigazione") }
                 OutlinedButton(
                     onClick = {
                         val destination = if (stop.latitude != null && stop.longitude != null) {
@@ -1398,7 +1398,7 @@ private fun StopRow(
             if (isSkippedWarning) {
                 Text("Fermata superata: da recuperare", color = Color(0xFFD69E00), style = MaterialTheme.typography.labelSmall)
             }
-            Text("${stop.municipality} · ${stop.packageCount} pacchi")
+            Text(stop.municipality)
             if (stop.notes.isNotBlank()) Text("Note: ${stop.notes}", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Caricamento ${stop.insertionNumber}", style = MaterialTheme.typography.bodySmall)
