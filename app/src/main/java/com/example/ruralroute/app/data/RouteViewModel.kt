@@ -164,8 +164,17 @@ class RouteViewModel(
     }
 
     fun updateStop(stop: RouteStopEntity) {
+        val routeId = activeRouteId
         viewModelScope.launch {
             repository.updateStop(stop)
+            if (routeId != null) {
+                val route = activeRoute ?: repository.getRoute(routeId)
+                if (route != null && route.isOptimized) {
+                    val reopened = route.copy(isConfirmed = false, isOptimized = false, optimizedAt = null)
+                    activeRoute = reopened
+                    repository.updateRoute(reopened)
+                }
+            }
         }
     }
 
@@ -189,18 +198,39 @@ class RouteViewModel(
     fun addCircle(circle: PriorityCircleEntity) {
         viewModelScope.launch {
             repository.addCircle(circle)
+            val routeId = circle.routeId
+            val route = activeRoute ?: repository.getRoute(routeId)
+            if (route != null && route.isOptimized) {
+                val reopened = route.copy(isConfirmed = false, isOptimized = false, optimizedAt = null)
+                if (activeRouteId == routeId) activeRoute = reopened
+                repository.updateRoute(reopened)
+            }
         }
     }
 
     fun updateCircle(circle: PriorityCircleEntity) {
         viewModelScope.launch {
             repository.updateCircle(circle)
+            val routeId = circle.routeId
+            val route = activeRoute ?: repository.getRoute(routeId)
+            if (route != null && route.isOptimized) {
+                val reopened = route.copy(isConfirmed = false, isOptimized = false, optimizedAt = null)
+                if (activeRouteId == routeId) activeRoute = reopened
+                repository.updateRoute(reopened)
+            }
         }
     }
 
     fun deleteCircle(circle: PriorityCircleEntity) {
         viewModelScope.launch {
             repository.deleteCircle(circle)
+            val routeId = circle.routeId
+            val route = activeRoute ?: repository.getRoute(routeId)
+            if (route != null && route.isOptimized) {
+                val reopened = route.copy(isConfirmed = false, isOptimized = false, optimizedAt = null)
+                if (activeRouteId == routeId) activeRoute = reopened
+                repository.updateRoute(reopened)
+            }
         }
     }
 
