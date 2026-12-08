@@ -29,6 +29,7 @@ data class OsrmRoute(
 
 object OsrmClient {
     private const val BASE_URL = "https://router.project-osrm.org"
+    private const val FALLBACK_BASE_URL = "https://routing.openstreetmap.de/routed-car"
     private const val NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
     private val geocodeCache = mutableMapOf<String, LatLng?>()
     private val nominatimLock = Any()
@@ -106,7 +107,7 @@ object OsrmClient {
         val coordinates = "${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}"
         val exclude = if (avoidTolls) "&exclude=toll" else ""
         val url = URL("$BASE_URL/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true$exclude")
-        val json = getJson(url)
+        val json = getJsonWithFallback(url)
         val route = json.getJSONArray("routes").getJSONObject(0)
         val rawCoordinates = route.getJSONObject("geometry").getJSONArray("coordinates")
         val geometry = buildList {
@@ -162,6 +163,23 @@ object OsrmClient {
             inputIndex to waypoint.getInt("waypoint_index")
         }.sortedBy { it.second }
         orderedIndexes.map { (inputIndex, _) -> stops[inputIndex - 1].first }
+    }
+
+    private fun getJsonWithFallback(primaryUrl: URL): JSONObject {
+        return try {
+            getJson(primaryUrl)
+        } catch (primaryError: Exception) {
+            val fallbackUrl = URL(primaryUrl.toString().replace(BASE_URL, FALLBACK_BASE_URL))
+            try {
+                getJson(fallbackUrl)
+            } catch (fallbackError: Exception) {
+                fallbackError.addSuppressed(primaryError)
+                throw IllegalStateException(
+                    "Il servizio stradale principale e quello alternativo non sono disponibili.",
+                    fallbackError
+                )
+            }
+        }
     }
 
     private fun getJson(url: URL): JSONObject {
