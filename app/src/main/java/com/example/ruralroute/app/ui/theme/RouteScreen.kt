@@ -1279,9 +1279,8 @@ private fun StopRow(
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "${stop.navigationNumber ?: stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (isSkippedWarning) Color(0xFFD69E00) else MaterialTheme.colorScheme.onSurface
+                    "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
+                    style = MaterialTheme.typography.titleSmall
                 )
                 if (isSkippedWarning) Text("⚠", color = Color(0xFFD69E00), style = MaterialTheme.typography.titleMedium)
             }
@@ -1290,11 +1289,14 @@ private fun StopRow(
             }
             Text("${stop.municipality} · ${stop.packageCount} pacchi")
             if (stop.notes.isNotBlank()) Text("Note: ${stop.notes}", style = MaterialTheme.typography.bodySmall)
-            Text(
-                "Inserimento ${stop.insertionNumber}" +
-                    (stop.navigationNumber?.let { " · Navigazione $it" } ?: " · Navigazione non assegnata"),
-                style = MaterialTheme.typography.bodySmall
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Caricamento ${stop.insertionNumber}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Navigazione ${stop.navigationNumber ?: stop.insertionNumber}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isSkippedWarning) Color(0xFFD69E00) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (stop.isDelivered) {
                 Text("✓ Consegnato", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
