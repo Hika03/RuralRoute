@@ -93,6 +93,18 @@ class RouteViewModel(
         }
     }
 
+    fun resetOptimizationStatus() {
+        val routeId = activeRouteId ?: return
+        viewModelScope.launch {
+            val route = activeRoute ?: repository.getRoute(routeId) ?: return@launch
+            if (route.isOptimized || route.isConfirmed) {
+                val reopened = route.copy(isConfirmed = false, isOptimized = false, optimizedAt = null)
+                activeRoute = reopened
+                repository.updateRoute(reopened)
+            }
+        }
+    }
+
     fun saveNavigationOrder(orderedStopIds: List<Long>) {
         val routeId = activeRouteId ?: return
         viewModelScope.launch {
