@@ -726,7 +726,7 @@ private fun RouteStopsContent(
             modifier = Modifier
                 .align(if (isFullScreenSearch) Alignment.TopCenter else Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(if (isFullScreenSearch) maxHeight else maxHeight * if (isSheetExpanded) 0.88f else 0.60f)
+                .height(if (isFullScreenSearch) maxHeight else maxHeight * (if (isSheetExpanded) 0.88f else 0.60f))
                 .background(
                     MaterialTheme.colorScheme.surface,
                     RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
