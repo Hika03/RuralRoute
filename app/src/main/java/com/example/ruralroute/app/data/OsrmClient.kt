@@ -6,6 +6,7 @@ import android.location.Location
 import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,19 +29,60 @@ data class OsrmRoute(
 
 object OsrmClient {
     private const val BASE_URL = "https://router.project-osrm.org"
+    private const val NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+    private val geocodeCache = mutableMapOf<String, LatLng?>()
+    private val nominatimLock = Any()
+    private var lastNominatimRequestAt = 0L
 
     suspend fun geocode(context: Context, address: String): LatLng? =
         withContext(Dispatchers.IO) {
-            try {
+            val query = address.trim()
+            if (query.isBlank()) return@withContext null
+            val key = query.lowercase(Locale.ROOT)
+            synchronized(geocodeCache) {
+                if (geocodeCache.containsKey(key)) return@withContext geocodeCache[key]
+            }
+
+            val googleResult = try {
                 @Suppress("DEPRECATION")
-                val results = Geocoder(context, Locale.ITALY)
-                    .getFromLocationName(address, 1)
-                val result = results?.firstOrNull() ?: return@withContext null
-                LatLng(result.latitude, result.longitude)
+                Geocoder(context, Locale.ITALY).getFromLocationName(query, 1)
+                    ?.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
             } catch (_: Exception) {
                 null
             }
+            val result = googleResult ?: runCatching { geocodeWithNominatim(query) }.getOrNull()
+            synchronized(geocodeCache) { geocodeCache[key] = result }
+            result
         }
+
+    private fun geocodeWithNominatim(address: String): LatLng? = synchronized(nominatimLock) {
+        // Nominatim pubblico richiede un uso leggero: massimo una richiesta al secondo.
+        val waitMillis = 1100L - (System.currentTimeMillis() - lastNominatimRequestAt)
+        if (waitMillis > 0) Thread.sleep(waitMillis)
+        lastNominatimRequestAt = System.currentTimeMillis()
+
+        val encoded = URLEncoder.encode("$address, Italia", "UTF-8")
+        val url = URL("$NOMINATIM_URL?q=$encoded&format=jsonv2&limit=1&addressdetails=0")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 15000
+            setRequestProperty("User-Agent", "RuralRoute-Android/1.0 (personal address lookup)")
+            setRequestProperty("Accept-Language", "it")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@synchronized null
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val results = JSONArray(body)
+            if (results.length() == 0) return@synchronized null
+            val first = results.getJSONObject(0)
+            val latitude = first.optString("lat").toDoubleOrNull() ?: return@synchronized null
+            val longitude = first.optString("lon").toDoubleOrNull() ?: return@synchronized null
+            LatLng(latitude, longitude)
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     suspend fun route(
         origin: LatLng,
