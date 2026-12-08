@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -227,6 +228,7 @@ private fun RouteStopsContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
     val priorityCircles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
@@ -265,6 +267,7 @@ private fun RouteStopsContent(
             val newlyAdded = stops.firstOrNull { it.insertionNumber > pendingDetailsAfterInsertionNumber }
             if (newlyAdded != null) {
                 stopInDetails = newlyAdded
+                focusManager.clearFocus()
                 pendingDetailsAfterInsertionNumber = -1
                 isFullScreenSearch = false
                 isSheetExpanded = true
@@ -355,6 +358,7 @@ private fun RouteStopsContent(
     }
 
     fun selectStopForPackageUpdate(stop: RouteStopEntity) {
+        focusManager.clearFocus()
         isFullScreenSearch = false
         isSheetExpanded = true
         stopInDetails = stop
@@ -742,7 +746,7 @@ private fun RouteStopsContent(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             if (isFullScreenSearch) {
-                TextButton(onClick = { isFullScreenSearch = false }) { Text("← Torna alla mappa") }
+                TextButton(onClick = { focusManager.clearFocus(); isFullScreenSearch = false }) { Text("← Torna alla mappa") }
             } else {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(24.dp).pointerInput(Unit) {
