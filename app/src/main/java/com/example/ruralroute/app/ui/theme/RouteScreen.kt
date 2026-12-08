@@ -857,7 +857,8 @@ private fun RouteStopsContent(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Rientra alla partenza") }
             }
-            val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
+        }
+        val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
         val skippedStops = if (officialNumber != null && temporaryReturnStop == null) {
             stops.filter { stop ->
                 (stop.navigationNumber ?: stop.insertionNumber) < officialNumber &&
@@ -896,7 +897,6 @@ private fun RouteStopsContent(
                 )
                 Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
             }
-        }
         }
     }
     }
