@@ -131,8 +131,12 @@ class RouteViewModel(
                 packageCount = packageCount
             )
             val route = activeRoute ?: repository.getRoute(routeId)
-            if (route?.isConfirmed == true) {
-                val reopened = route.copy(isConfirmed = false)
+            if (route != null && (route.isConfirmed || route.isOptimized)) {
+                val reopened = route.copy(
+                    isConfirmed = false,
+                    isOptimized = false,
+                    optimizedAt = null
+                )
                 activeRoute = reopened
                 repository.updateRoute(reopened)
             }
@@ -166,8 +170,19 @@ class RouteViewModel(
     }
 
     fun deleteStop(stop: RouteStopEntity) {
+        val routeId = activeRouteId ?: return
         viewModelScope.launch {
             repository.deleteStop(stop)
+            val route = activeRoute ?: repository.getRoute(routeId)
+            if (route != null && (route.isConfirmed || route.isOptimized)) {
+                val reopened = route.copy(
+                    isConfirmed = false,
+                    isOptimized = false,
+                    optimizedAt = null
+                )
+                activeRoute = reopened
+                repository.updateRoute(reopened)
+            }
         }
     }
 
