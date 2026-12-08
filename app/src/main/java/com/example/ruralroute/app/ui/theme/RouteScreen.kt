@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.location.Location
 import android.content.Intent
-import android.net.Uri
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1141,7 +1140,7 @@ private fun RouteStopsContent(
                 )
             },
             onDelivered = {
-                routeViewModel.updateStop(target.copy(isDelivered = true, deliveryOutcome = "Consegnato"))
+                routeViewModel.updateStop(target.copy(isDelivered = true, deliveryOutcome = "Consegnato"), invalidateOptimization = false)
                 locallyDeliveredStopIds = locallyDeliveredStopIds + target.id
                 val resumeStop = temporaryReturnStop
                 if (resumeStop != null) {
@@ -1294,115 +1293,7 @@ private fun PriorityCircleEditor(
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text(if (addingCircle) "Annulla +" else "+ Aggiungi") }
-                    OutlinedButton(
-                        onClick = {
-                            val latest = circles.maxByOrNull { it.priority }
-                            if (latest != null) {
-                                routeViewModel.deleteCircle(latest)
-                                message = "Cerchio di priorità ${latest.priority} rimosso."
-                            } else {
-                                message = "Non ci sono cerchi da rimuovere."
-                            }
-                        },
-                        enabled = circles.isNotEmpty(),
-                        modifier = Modifier.weight(1f)
-                    ) { Text("− Rimuovi") }
-                }
-            }
-        }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StopDetailsDialog(
-    stop: RouteStopEntity,
-    avoidTolls: Boolean,
-    canNavigate: Boolean,
-    onDismiss: () -> Unit,
-    onStartIntegratedNavigation: () -> Unit,
-    onSave: (RouteStopEntity) -> Unit,
-    onDelete: () -> Unit
-) {
-    val context = LocalContext.current
-    var street by remember(stop.id) { mutableStateOf(stop.street) }
-    var number by remember(stop.id) { mutableStateOf(stop.houseNumber) }
-    var municipality by remember(stop.id) { mutableStateOf(stop.municipality) }
-    var notes by remember(stop.id) { mutableStateOf(stop.notes) }
-    var count by remember(stop.id) { mutableStateOf(stop.packageCount.toString()) }
-    val scroll = rememberScrollState()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Fermata ${stop.insertionNumber}") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Text(
-                    "Numero inserimento: ${stop.insertionNumber}" +
-                        (stop.navigationNumber?.let { " · Numero navigazione: $it" } ?: " · Non ancora assegnata alla navigazione"),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedTextField(street, { street = it }, label = { Text("Via / strada") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(
-                    number,
-                    { number = it.filter { char -> char.isDigit() || char.isLetter() || char == '/' } },
-                    label = { Text("Numero civico") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(municipality, { municipality = it }, label = { Text("Comune") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Text("$count pacchi", style = MaterialTheme.typography.titleSmall)
-                        OutlinedTextField(
-                            notes,
-                            { notes = it },
-                            label = { Text("Note della fermata") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            count,
-                            { count = it.filter(Char::isDigit) },
-                            label = { Text("Numero pacchi") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
-                }
-
-                if (canNavigate) {
-                    Button(
-                        onClick = onStartIntegratedNavigation,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Avvia navigazione") }
-                    OutlinedButton(
-                        onClick = {
-                            val destination = if (stop.latitude != null && stop.longitude != null) {
-                                stop.latitude.toString() + "," + stop.longitude.toString()
-                            } else {
-                                Uri.encode("$street $number, $municipality")
-                            }
-                            val avoid = if (avoidTolls) "&avoid=t" else ""
-                            val uri = Uri.parse("google.navigation:q=$destination$avoid")
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            }.onFailure {
-                                val fallbackQuery = Uri.encode("$street $number, $municipality")
-                                val fallback = Uri.parse("geo:0,0?q=$fallbackQuery")
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, fallback)) }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Avvia navigazione con Google Maps") }
-                }
-                if (stop.latitude != null && stop.longitude != null) {
+                    if (stop.latitude != null && stop.longitude != null) {
                     Text("Coordinate: ${stop.latitude}, ${stop.longitude}", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Questa fermata non ha ancora coordinate salvate.", style = MaterialTheme.typography.bodySmall)
