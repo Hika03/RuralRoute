@@ -201,6 +201,7 @@ fun RouteScreen(
                 routeViewModel = routeViewModel,
                 addresses = addresses,
                 placesClient = placesClient,
+                avoidTollsSetting = avoidTollsSetting,
                 showPriorityEditor = isPriorityEditorOpen,
                 onPriorityEditorChange = { isPriorityEditorOpen = it },
                 modifier = Modifier.fillMaxSize().padding(padding)
@@ -216,6 +217,7 @@ private fun RouteStopsContent(
     routeViewModel: RouteViewModel,
     addresses: List<AddressEntity>,
     placesClient: PlacesClient?,
+    avoidTollsSetting: Boolean,
     showPriorityEditor: Boolean,
     onPriorityEditorChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
