@@ -791,6 +791,14 @@ private fun RouteStopsContent(
             },
             singleLine = true
         )
+        if (!isFullScreenSearch) {
+            OutlinedButton(
+                onClick = { onPriorityEditorChange(true) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Gestisci o rimuovi cerchi (${priorityCircles.size})")
+            }
+        }
         if (gpsMessage.isNotBlank()) {
             Text(gpsMessage, style = MaterialTheme.typography.bodySmall)
         }
