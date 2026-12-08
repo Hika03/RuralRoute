@@ -525,8 +525,7 @@ private fun RouteStopsContent(
             routeId = routeId,
             route = route,
             stops = stops,
-            routeViewModel = routeViewModel,
-            onBack = { onPriorityEditorChange(false) }
+            routeViewModel = routeViewModel
         )
     } else {
     Column(modifier = modifier.padding(12.dp)) {
@@ -1126,8 +1125,7 @@ private fun PriorityCircleEditor(
     routeId: Long,
     route: DeliveryRouteEntity?,
     stops: List<RouteStopEntity>,
-    routeViewModel: RouteViewModel,
-    onBack: () -> Unit
+    routeViewModel: RouteViewModel
 ) {
     val circles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     var addingCircle by remember { mutableStateOf(false) }
