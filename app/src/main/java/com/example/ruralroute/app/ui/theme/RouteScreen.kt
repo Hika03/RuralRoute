@@ -704,7 +704,7 @@ private fun RouteStopsContent(
 
                 FloatingActionButton(
                     onClick = { isAddingPriorityCircle = !isAddingPriorityCircle },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 112.dp, end = 12.dp)
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp)
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text("✎", style = MaterialTheme.typography.titleMedium, lineHeight = 16.sp)
