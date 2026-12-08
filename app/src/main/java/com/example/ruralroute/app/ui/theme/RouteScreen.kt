@@ -123,16 +123,29 @@ fun RouteScreen(
     val addresses by addressViewModel.addresses.collectAsState()
     val activeRouteId = routeViewModel.activeRouteId
     var routeName by remember { mutableStateOf("") }
+    var isPriorityEditorOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(if (activeRouteId == null) "I miei giri" else "Inserimento fermate")
+                    Text(
+                        when {
+                            activeRouteId == null -> "I miei giri"
+                            isPriorityEditorOpen -> "Cerchi di priorità"
+                            else -> "Inserimento fermate"
+                        }
+                    )
                 },
                 navigationIcon = {
                     TextButton(onClick = {
-                        if (activeRouteId != null) routeViewModel.closeRoute() else onBack()
+                        if (isPriorityEditorOpen) {
+                            isPriorityEditorOpen = false
+                        } else if (activeRouteId != null) {
+                            routeViewModel.closeRoute()
+                        } else {
+                            onBack()
+                        }
                     }) { Text("Indietro") }
                 }
             )
@@ -188,6 +201,8 @@ fun RouteScreen(
                 routeViewModel = routeViewModel,
                 addresses = addresses,
                 placesClient = placesClient,
+                showPriorityEditor = isPriorityEditorOpen,
+                onPriorityEditorChange = { isPriorityEditorOpen = it },
                 modifier = Modifier.fillMaxSize().padding(padding)
             )
         }
@@ -201,6 +216,8 @@ private fun RouteStopsContent(
     routeViewModel: RouteViewModel,
     addresses: List<AddressEntity>,
     placesClient: PlacesClient?,
+    showPriorityEditor: Boolean,
+    onPriorityEditorChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -225,7 +242,6 @@ private fun RouteStopsContent(
     var temporaryReturnStop by remember { mutableStateOf<RouteStopEntity?>(null) }
     var locallyDeliveredStopIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var integratedNavigationToStart by remember { mutableStateOf(false) }
-    var showPriorityEditor by remember(routeId) { mutableStateOf(false) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var optimizationMessage by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
@@ -510,7 +526,7 @@ private fun RouteStopsContent(
             route = route,
             stops = stops,
             routeViewModel = routeViewModel,
-            onBack = { showPriorityEditor = false }
+            onBack = { onPriorityEditorChange(false) }
         )
     } else {
     Column(modifier = modifier.padding(12.dp)) {
@@ -543,10 +559,11 @@ private fun RouteStopsContent(
             route = route,
             stops = stops,
             routeViewModel = routeViewModel,
-            onOpenPriorityEditor = { showPriorityEditor = true }
+            compact = addressInput.isNotBlank(),
+            onOpenPriorityEditor = { onPriorityEditorChange(true) }
         )
         Column(
-            modifier = Modifier.weight(0.58f).fillMaxWidth().verticalScroll(rememberScrollState())
+            modifier = Modifier.weight(if (addressInput.isBlank()) 0.58f else 1f).fillMaxWidth().verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
@@ -829,6 +846,7 @@ private fun RouteStopsContent(
                 )
             }
         }
+        if (addressInput.isBlank()) {
         LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
             items(stops, key = { it.id }) { stop ->
                 val stopNumber = stop.navigationNumber ?: stop.insertionNumber
@@ -851,6 +869,7 @@ private fun RouteStopsContent(
                 )
                 Text("Tocca una fermata per aprire i dettagli e modificarla.", style = MaterialTheme.typography.bodySmall)
             }
+        }
         }
     }
     }
@@ -954,6 +973,7 @@ private fun RouteMapPanel(
     route: DeliveryRouteEntity?,
     stops: List<RouteStopEntity>,
     routeViewModel: RouteViewModel,
+    compact: Boolean,
     onOpenPriorityEditor: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1053,7 +1073,7 @@ private fun RouteMapPanel(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(modifier = Modifier.fillMaxWidth().height(135.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(if (compact) 88.dp else 135.dp)) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraPositionState,
@@ -1125,17 +1145,7 @@ private fun PriorityCircleEditor(
         position = CameraPosition.fromLatLngZoom(initialPoint, 13f)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Cerchi di priorità") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Indietro") }
-                }
-            )
-        }
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+    Box(modifier = Modifier.fillMaxSize()) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraPositionState,
@@ -1238,7 +1248,6 @@ private fun PriorityCircleEditor(
                 }
             }
         }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
