@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ruralroute.app.data.OsrmClient
 import com.example.ruralroute.app.data.RouteStopEntity
@@ -323,6 +324,7 @@ private fun NavigationSdkMap(
     )
 
     DisposableEffect(activity, navigationView) {
+        val lifecycleOwner = activity as? LifecycleOwner
         val view = navigationView
         if (view == null) {
             onDispose { }
@@ -362,9 +364,9 @@ private fun NavigationSdkMap(
                     else -> Unit
                 }
             }
-            activity.lifecycle.addObserver(observer)
+            lifecycleOwner?.lifecycle?.addObserver(observer)
             onDispose {
-                activity.lifecycle.removeObserver(observer)
+                lifecycleOwner?.lifecycle?.removeObserver(observer)
                 if (resumed) view.onPause()
                 if (started) view.onStop()
                 view.onDestroy()
