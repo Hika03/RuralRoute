@@ -64,6 +64,8 @@ fun IntegratedNavigationDialog(
     destinationLongitude: Double?,
     avoidTolls: Boolean,
     isReturnToStart: Boolean = false,
+    progressNumber: Int? = null,
+    totalStops: Int = 0,
     nearbyStops: List<RouteStopEntity> = emptyList(),
     onNavigateToNearbyStop: (RouteStopEntity) -> Unit = {},
     onSaveCurrentLocation: (LatLng, String, String, String) -> Unit = { _, _, _, _ -> },
@@ -250,7 +252,18 @@ fun IntegratedNavigationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Navigazione integrata") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Navigazione integrata")
+                if (!isReturnToStart && progressNumber != null && totalStops > 0) {
+                    Text(
+                        "$progressNumber/$totalStops",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()),
