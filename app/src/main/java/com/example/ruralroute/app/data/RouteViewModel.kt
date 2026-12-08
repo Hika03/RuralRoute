@@ -163,11 +163,11 @@ class RouteViewModel(
         }
     }
 
-    fun updateStop(stop: RouteStopEntity) {
+    fun updateStop(stop: RouteStopEntity, invalidateOptimization: Boolean = true) {
         val routeId = activeRouteId
         viewModelScope.launch {
             repository.updateStop(stop)
-            if (routeId != null) {
+            if (invalidateOptimization && routeId != null) {
                 val route = activeRoute ?: repository.getRoute(routeId)
                 if (route != null && route.isOptimized) {
                     val reopened = route.copy(isConfirmed = false, isOptimized = false, optimizedAt = null)
