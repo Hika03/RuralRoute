@@ -55,6 +55,19 @@ object OsrmClient {
             result
         }
 
+    suspend fun geocodeOpenStreetMap(address: String): LatLng? =
+        withContext(Dispatchers.IO) {
+            val query = address.trim()
+            if (query.isBlank()) return@withContext null
+            val key = "osm:" + query.lowercase(Locale.ROOT)
+            synchronized(geocodeCache) {
+                if (geocodeCache.containsKey(key)) return@withContext geocodeCache[key]
+            }
+            val result = runCatching { geocodeWithNominatim(query) }.getOrNull()
+            synchronized(geocodeCache) { geocodeCache[key] = result }
+            result
+        }
+
     private fun geocodeWithNominatim(address: String): LatLng? = synchronized(nominatimLock) {
         // Nominatim pubblico richiede un uso leggero: massimo una richiesta al secondo.
         val waitMillis = 1100L - (System.currentTimeMillis() - lastNominatimRequestAt)
