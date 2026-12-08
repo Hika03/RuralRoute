@@ -813,9 +813,25 @@ private fun RouteStopsContent(
             "Navigazione integrata OSRM con GPS e indicazioni vocali; Google Maps resta disponibile come alternativa. L'ordine confermato resta stabile.",
             style = MaterialTheme.typography.bodySmall
         )
+        val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
+        val skippedStops = if (officialNumber != null && temporaryReturnStop == null) {
+            stops.filter { stop ->
+                (stop.navigationNumber ?: stop.insertionNumber) < officialNumber &&
+                    !stop.isDelivered && stop.id !in locallyDeliveredStopIds
+            }
+        } else emptyList()
+        if (skippedStops.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "⚠ Attenzione: ${skippedStops.size} fermate precedenti non risultano consegnate. Sono evidenziate in giallo.",
+                    color = Color(0xFFD69E00),
+                    modifier = Modifier.padding(10.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
         LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
             items(stops, key = { it.id }) { stop ->
-                val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
                 val stopNumber = stop.navigationNumber ?: stop.insertionNumber
                 val isSkippedWarning = officialNumber != null &&
                     stopNumber < officialNumber && !stop.isDelivered && stop.id !in locallyDeliveredStopIds &&
