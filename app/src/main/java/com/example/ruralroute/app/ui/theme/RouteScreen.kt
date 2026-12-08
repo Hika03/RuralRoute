@@ -703,6 +703,7 @@ private fun RouteStopsContent(
             }
         }
 
+        if (addressInput.isBlank()) {
         if (stops.size > 1) {
             OutlinedButton(
                 onClick = {
@@ -846,7 +847,6 @@ private fun RouteStopsContent(
                 )
             }
         }
-        if (addressInput.isBlank()) {
         LazyColumn(modifier = Modifier.weight(0.42f).fillMaxWidth()) {
             items(stops, key = { it.id }) { stop ->
                 val stopNumber = stop.navigationNumber ?: stop.insertionNumber
