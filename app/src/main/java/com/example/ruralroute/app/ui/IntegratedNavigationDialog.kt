@@ -238,6 +238,16 @@ fun IntegratedNavigationDialog(
         tts?.speak(instruction, TextToSpeech.QUEUE_FLUSH, null, "ruralroute-turn")
     }
 
+    LaunchedEffect(nearbyCandidate?.first?.id) {
+        val stop = nearbyCandidate?.first ?: return@LaunchedEffect
+        tts?.speak(
+            "Hai una consegna nelle vicinanze: ${stop.street} ${stop.houseNumber}, ${stop.municipality}.",
+            TextToSpeech.QUEUE_ADD,
+            null,
+            "ruralroute-nearby-${stop.id}"
+        )
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Navigazione integrata") },
