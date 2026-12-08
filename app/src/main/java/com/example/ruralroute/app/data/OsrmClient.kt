@@ -74,7 +74,8 @@ object OsrmClient {
         if (waitMillis > 0) Thread.sleep(waitMillis)
         lastNominatimRequestAt = System.currentTimeMillis()
 
-        val encoded = URLEncoder.encode("$address, Italia", "UTF-8")
+        val nominatimQuery = if (address.contains("Italia", ignoreCase = true)) address else "$address, Italia"
+        val encoded = URLEncoder.encode(nominatimQuery, "UTF-8")
         val url = URL("$NOMINATIM_URL?q=$encoded&format=jsonv2&limit=1&addressdetails=0")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
