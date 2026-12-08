@@ -14,9 +14,9 @@ class RouteRepository(private val routeDao: RouteDao) {
     fun getCircles(routeId: Long): Flow<List<PriorityCircleEntity>> =
         routeDao.getCirclesByPriority(routeId)
 
-    suspend fun createRoute(name: String): Long {
+    suspend fun createRoute(name: String, avoidTolls: Boolean = true): Long {
         return routeDao.insertRoute(
-            DeliveryRouteEntity(name = name)
+            DeliveryRouteEntity(name = name, avoidTolls = avoidTolls)
         )
     }
 
