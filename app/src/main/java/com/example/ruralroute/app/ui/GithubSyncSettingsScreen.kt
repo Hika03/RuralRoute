@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -41,6 +42,8 @@ private const val GITHUB_OAUTH_CLIENT_ID = "Ov23liCVv2WtWDFBKIkT"
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun GithubSyncSettingsScreen(
+    avoidTolls: Boolean,
+    onAvoidTollsChanged: (Boolean) -> Unit,
     onBack: () -> Unit,
     onSyncRequested: () -> Unit = {}
 ) {
@@ -72,6 +75,21 @@ fun GithubSyncSettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Text("Preferenze del percorso", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Evita strade a pedaggio", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Usa questa preferenza per l'ottimizzazione e la navigazione di tutti i giri.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(checked = avoidTolls, onCheckedChange = onAvoidTollsChanged)
+            }
+
             Text(
                 if (connected) "Account GitHub collegato su questo telefono."
                 else "Collega GitHub per autorizzare la sincronizzazione dell'archivio.",
