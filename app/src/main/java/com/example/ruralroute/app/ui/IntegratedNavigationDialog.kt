@@ -37,8 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
-import androidx.fragment.app.FragmentContainerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ruralroute.app.data.OsrmClient
 import com.example.ruralroute.app.data.RouteStopEntity
@@ -50,7 +50,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.libraries.navigation.AudioGuidanceSettings
 import com.google.android.libraries.navigation.NavigationApi
-import com.google.android.libraries.navigation.NavigationFragment
+import com.google.android.libraries.navigation.NavigationView
 import com.google.android.libraries.navigation.Navigator
 import com.google.android.libraries.navigation.RoutingOptions
 import com.google.android.libraries.navigation.Waypoint
@@ -72,7 +72,7 @@ fun IntegratedNavigationDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val activity = remember(context) { context.findFragmentActivity() }
+    val activity = remember(context) { context.findActivity() }
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     var hasLocationPermission by remember {
         mutableStateOf(
@@ -305,44 +305,81 @@ fun IntegratedNavigationDialog(
 
 @Composable
 private fun NavigationSdkMap(
-    activity: FragmentActivity,
+    activity: Activity,
     destination: LatLng,
     destinationTitle: String,
     avoidTolls: Boolean,
     onError: (String) -> Unit,
     onStarted: () -> Unit
 ) {
-    val fragmentTag = remember { "ruralroute-navigation-fragment" }
-    val containerId = remember { View.generateViewId() }
-    var navFragmentState by remember { mutableStateOf<NavigationFragment?>(null) }
+    var navigationView by remember { mutableStateOf<NavigationView?>(null) }
 
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(430.dp),
         factory = { viewContext ->
-            FragmentContainerView(viewContext).apply {
-                id = containerId
-                post {
-                    val fragmentManager = activity.supportFragmentManager
-                    val existing = fragmentManager.findFragmentByTag(fragmentTag) as? NavigationFragment
-                    val fragment = existing ?: NavigationFragment().also {
-                        fragmentManager.beginTransaction()
-                            .replace(containerId, it, fragmentTag)
-                            .commitNowAllowingStateLoss()
-                    }
-                    navFragmentState = fragment
-                }
+            NavigationView(viewContext).also { view ->
+                view.onCreate(null)
+                navigationView = view
             }
-        }
+        },
+        update = { }
     )
 
-    DisposableEffect(activity, navFragmentState, destination.latitude, destination.longitude, avoidTolls) {
-        val fragmentManager = activity.supportFragmentManager
-        val navFragment = navFragmentState
+    DisposableEffect(activity, navigationView) {
+        val view = navigationView
+        if (view == null) {
+            onDispose { }
+        } else {
+            var started = false
+            var resumed = false
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> {
+                        view.onStart()
+                        started = true
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (!started) {
+                            view.onStart()
+                            started = true
+                        }
+                        view.onResume()
+                        resumed = true
+                    }
+                    Lifecycle.Event.ON_PAUSE -> {
+                        if (resumed) {
+                            view.onPause()
+                            resumed = false
+                        }
+                    }
+                    Lifecycle.Event.ON_STOP -> {
+                        if (resumed) {
+                            view.onPause()
+                            resumed = false
+                        }
+                        if (started) {
+                            view.onStop()
+                            started = false
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            activity.lifecycle.addObserver(observer)
+            onDispose {
+                activity.lifecycle.removeObserver(observer)
+                if (resumed) view.onPause()
+                if (started) view.onStop()
+                view.onDestroy()
+            }
+        }
+    }
+
+    DisposableEffect(activity, navigationView, destination.latitude, destination.longitude, avoidTolls) {
         var disposed = false
         var activeNavigator: Navigator? = null
-
-        if (navFragment == null) {
-            // Il Fragment viene agganciato al contenitore appena questo è nella gerarchia View.
+        if (navigationView == null) {
+            // L'AndroidView sta completando la creazione del NavigationView.
         } else {
             NavigationApi.getNavigator(
                 activity,
@@ -371,6 +408,9 @@ private fun NavigationSdkMap(
                                         .setGuidanceMode(AudioGuidanceSettings.GuidanceMode.VOICE_ALERTS_AND_GUIDANCE)
                                         .build()
                                     navigator.setAudioGuidanceSettings(audioSettings)
+                                    navigationView?.getMapAsync { map ->
+                                        map.followMyLocation(com.google.android.gms.maps.GoogleMap.CameraPerspective.TILTED)
+                                    }
                                     navigator.startGuidance()
                                     onStarted()
                                 } else {
@@ -404,18 +444,14 @@ private fun NavigationSdkMap(
             disposed = true
             activeNavigator?.stopGuidance()
             activeNavigator?.clearDestinations()
-            navFragment?.let {
-                if (!fragmentManager.isStateSaved) {
-                    fragmentManager.beginTransaction().remove(it).commitAllowingStateLoss()
-                }
-            }
+            activeNavigator?.cleanup()
         }
     }
 }
 
-private tailrec fun Context.findFragmentActivity(): FragmentActivity? =
+private tailrec fun Context.findActivity(): Activity? =
     when (this) {
-        is FragmentActivity -> this
-        is ContextWrapper -> baseContext.findFragmentActivity()
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
         else -> null
     }
