@@ -314,30 +314,35 @@ private fun NavigationSdkMap(
 ) {
     val fragmentTag = remember { "ruralroute-navigation-fragment" }
     val containerId = remember { View.generateViewId() }
+    var navFragmentState by remember { mutableStateOf<NavigationFragment?>(null) }
 
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(430.dp),
         factory = { viewContext ->
             FragmentContainerView(viewContext).apply {
                 id = containerId
-                val fragmentManager = activity.supportFragmentManager
-                if (fragmentManager.findFragmentByTag(fragmentTag) == null) {
-                    fragmentManager.beginTransaction()
-                        .replace(id, NavigationFragment(), fragmentTag)
-                        .commitNow()
+                post {
+                    val fragmentManager = activity.supportFragmentManager
+                    val existing = fragmentManager.findFragmentByTag(fragmentTag) as? NavigationFragment
+                    val fragment = existing ?: NavigationFragment().also {
+                        fragmentManager.beginTransaction()
+                            .replace(containerId, it, fragmentTag)
+                            .commitNowAllowingStateLoss()
+                    }
+                    navFragmentState = fragment
                 }
             }
         }
     )
 
-    DisposableEffect(activity, destination.latitude, destination.longitude, avoidTolls) {
+    DisposableEffect(activity, navFragmentState, destination.latitude, destination.longitude, avoidTolls) {
         val fragmentManager = activity.supportFragmentManager
-        val navFragment = fragmentManager.findFragmentByTag(fragmentTag) as? NavigationFragment
+        val navFragment = navFragmentState
         var disposed = false
         var activeNavigator: Navigator? = null
 
         if (navFragment == null) {
-            onError("Non riesco a creare la mappa di navigazione.")
+            // Il Fragment viene agganciato al contenitore appena questo è nella gerarchia View.
         } else {
             NavigationApi.getNavigator(
                 activity,
