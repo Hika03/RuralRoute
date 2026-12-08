@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -232,6 +234,7 @@ private fun RouteStopsContent(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val searchFocusRequester = remember { FocusRequester() }
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
     val priorityCircles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
@@ -265,6 +268,10 @@ private fun RouteStopsContent(
         LocationServices.getFusedLocationProviderClient(context)
     }
     var gpsMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(isFullScreenSearch) {
+        if (isFullScreenSearch) searchFocusRequester.requestFocus()
+    }
 
     LaunchedEffect(stops, pendingDetailsAfterInsertionNumber) {
         if (pendingDetailsAfterInsertionNumber >= 0) {
@@ -675,7 +682,7 @@ private fun RouteStopsContent(
                                 speechLauncher.launch(intent)
                             }) { Text("🎙") }
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
                         singleLine = true
                     )
                     TextButton(onClick = {
