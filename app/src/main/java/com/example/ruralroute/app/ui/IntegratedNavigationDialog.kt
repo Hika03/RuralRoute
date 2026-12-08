@@ -264,12 +264,12 @@ fun IntegratedNavigationDialog(
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Consegna nelle vicinanze", style = MaterialTheme.typography.titleSmall)
-                            Text("${stop.street} ${stop.houseNumber}, ${stop.municipality} · ${distance.roundToInt()} m")
+                            Text("${stop.street} ${stop.houseNumber}, ${stop.municipality} · ${distance.roundToInt()} m in linea d'aria")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { onNavigateToNearbyStop(stop) }) { Text("Vai a questa") }
                                 OutlinedButton(onClick = { dismissedNearbyStopId = stop.id }) { Text("Ignora") }
                             }
-                            Text("Il suggerimento non cambia l'ordine ufficiale del giro.", style = MaterialTheme.typography.bodySmall)
+                            Text("Distanza in linea d'aria: il percorso stradale viene verificato dopo la selezione. Il suggerimento non cambia l'ordine ufficiale.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
