@@ -261,8 +261,15 @@ private fun RouteStopsContent(
 
         routeViewModel.findStop(street, number, municipality) { existing ->
             if (existing != null) {
-                selectStopForPackageUpdate(existing)
-                message = "Questo civico è già presente: fermata ${existing.insertionNumber}. Puoi aggiornare il totale dei pacchi."
+                val resolvedExisting = if (existing.latitude == null && latitude != null && longitude != null) {
+                    existing.copy(latitude = latitude, longitude = longitude).also(routeViewModel::updateStop)
+                } else existing
+                selectStopForPackageUpdate(resolvedExisting)
+                message = if (resolvedExisting.latitude != null && existing.latitude == null) {
+                    "Coordinate ${source} salvate nella fermata ${existing.insertionNumber}."
+                } else {
+                    "Questo civico è già presente: fermata ${existing.insertionNumber}. Puoi aggiornare il totale dei pacchi."
+                }
             } else {
                 routeViewModel.addStop(
                     addressId = null,
