@@ -943,7 +943,7 @@ private fun RouteStopsContent(
                                 if (missing.isNotEmpty()) {
                                     optimizationMessage = "Coordinate non trovate per ${missing.size} fermate: ${missing.take(3).joinToString()}. Correggi gli indirizzi prima di ottimizzare."
                                 } else {
-                                    optimizationMessage = "Ottimizzazione stradale OSRM in corso…"
+                                    optimizationMessage = "Ottimizzazione stradale in corso…"
                                     val remaining = points.toMutableList()
                                     val groups = mutableListOf<List<Pair<Long, LatLng>>>()
                                     for (circle in priorityCircles.sortedBy { it.priority }) {
@@ -1016,7 +1016,7 @@ private fun RouteStopsContent(
                                     }
                                 }
                             } catch (exception: Exception) {
-                                optimizationMessage = "Ottimizzazione non riuscita: ${exception.message ?: "errore OSRM"}"
+                                optimizationMessage = "Ottimizzazione non riuscita: ${exception.message ?: "errore del servizio stradale"}"
                             } finally {
                                 isOptimizingRoute = false
                             }
@@ -1026,7 +1026,7 @@ private fun RouteStopsContent(
                 enabled = !isOptimizingRoute,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (isOptimizingRoute) "Ottimizzazione in corso…" else "Ottimizza percorso con OSRM")
+                Text(if (isOptimizingRoute) "Ottimizzazione in corso…" else "Ottimizza percorso")
             }
             if (optimizationMessage.isNotBlank()) {
                 Text(optimizationMessage, style = MaterialTheme.typography.bodySmall)
