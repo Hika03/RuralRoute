@@ -632,7 +632,12 @@ private fun RouteStopsContent(
                 selectedAddressId = null
                 selectedStopId = null
                 packageCount = "1"
-                message = "Indirizzo dettato. Ricerca automatica in corso: controlla i risultati     if (showPriorityEditor) {
+                message = "Indirizzo dettato. Ricerca automatica in corso: controlla i risultati."
+            }
+        }
+    }
+
+    if (showPriorityEditor) {
         PriorityCircleEditor(
             routeId = routeId,
             route = route,
@@ -1145,12 +1150,6 @@ private fun RouteStopsContent(
         }
     }
 
-pography.bodySmall)
-            }
-        }
-    }
-    }
-    }
 
     stopInDetails?.let { stop ->
         StopDetailsDialog(
