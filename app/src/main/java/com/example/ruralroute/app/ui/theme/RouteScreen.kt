@@ -525,7 +525,8 @@ private fun RouteStopsContent(
             routeId = routeId,
             route = route,
             stops = stops,
-            routeViewModel = routeViewModel
+            routeViewModel = routeViewModel,
+            modifier = modifier
         )
     } else {
     Column(modifier = modifier.padding(12.dp)) {
@@ -1125,7 +1126,8 @@ private fun PriorityCircleEditor(
     routeId: Long,
     route: DeliveryRouteEntity?,
     stops: List<RouteStopEntity>,
-    routeViewModel: RouteViewModel
+    routeViewModel: RouteViewModel,
+    modifier: Modifier = Modifier
 ) {
     val circles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     var addingCircle by remember { mutableStateOf(false) }
@@ -1143,7 +1145,7 @@ private fun PriorityCircleEditor(
         position = CameraPosition.fromLatLngZoom(initialPoint, 13f)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraPositionState,
