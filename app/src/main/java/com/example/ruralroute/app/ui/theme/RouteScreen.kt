@@ -642,6 +642,14 @@ private fun RouteStopsContent(
         val routeMapCameraState = rememberCameraPositionState {
             position = CameraPosition.fromLatLngZoom(mapStart, 13f)
         }
+        LaunchedEffect(route?.startLatitude, route?.startLongitude) {
+            if (route?.startLatitude != null && route.startLongitude != null) {
+                routeMapCameraState.position = CameraPosition.fromLatLngZoom(
+                    LatLng(route.startLatitude, route.startLongitude),
+                    13f
+                )
+            }
+        }
 
         if (!isFullScreenSearch) {
             Box(Modifier.fillMaxSize()) {
