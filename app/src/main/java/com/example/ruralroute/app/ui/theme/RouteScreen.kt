@@ -30,7 +30,6 @@ import com.example.ruralroute.app.data.PriorityCircleEntity
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
-import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.Circle
@@ -235,7 +234,6 @@ private fun RouteStopsContent(
     var message by remember { mutableStateOf("") }
     var googlePredictions by remember { mutableStateOf<List<AutocompletePrediction>>(emptyList()) }
     var isGoogleSearching by remember { mutableStateOf(false) }
-    var isAlternativeSearching by remember { mutableStateOf(false) }
     var requestSequence by remember { mutableIntStateOf(0) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
     var stopInDetails by remember { mutableStateOf<RouteStopEntity?>(null) }
@@ -247,6 +245,80 @@ private fun RouteStopsContent(
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var optimizationMessage by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
+    val fusedLocationClient = remember {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+    var gpsMessage by remember { mutableStateOf("") }
+
+    fun readCurrentLocation() {
+        try {
+            fusedLocationClient.getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                CancellationTokenSource().token
+            ).addOnSuccessListener { location: Location? ->
+                if (location != null) {
+                    routeViewModel.setStartLocation(location.latitude, location.longitude)
+                    gpsMessage = "Partenza impostata automaticamente dalla posizione GPS."
+                } else {
+                    fusedLocationClient.lastLocation
+                        .addOnSuccessListener { last ->
+                            if (last != null) {
+                                routeViewModel.setStartLocation(last.latitude, last.longitude)
+                                gpsMessage = "Partenza impostata dall'ultima posizione GPS disponibile."
+                            } else {
+                                gpsMessage = "Posizione GPS non disponibile. Verifica che il GPS sia attivo."
+                            }
+                        }
+                        .addOnFailureListener {
+                            gpsMessage = "Impossibile leggere la posizione GPS."
+                        }
+                }
+            }.addOnFailureListener {
+                gpsMessage = "Errore durante la lettura della posizione GPS."
+            }
+        } catch (_: SecurityException) {
+            gpsMessage = "Permesso GPS non disponibile."
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (
+            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            readCurrentLocation()
+        } else {
+            gpsMessage = "Per impostare automaticamente la partenza, autorizza la posizione."
+        }
+    }
+
+    fun requestGps() {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (fineGranted || coarseGranted) {
+            readCurrentLocation()
+        } else {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(routeId, route?.startLatitude, route?.startLongitude) {
+        if (route?.startLatitude == null || route.startLongitude == null) {
+            requestGps()
+        }
+    }
 
     val parsed = remember(addressInput) { parseAddress(addressInput) }
 
@@ -555,15 +627,16 @@ private fun RouteStopsContent(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        OutlinedButton(
+            onClick = { onPriorityEditorChange(true) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Gestisci cerchi di priorità (${priorityCircles.size})")
+        }
+        if (gpsMessage.isNotBlank()) {
+            Text(gpsMessage, style = MaterialTheme.typography.bodySmall)
+        }
         Spacer(Modifier.height(6.dp))
-        RouteMapPanel(
-            routeId = routeId,
-            route = route,
-            stops = stops,
-            routeViewModel = routeViewModel,
-            compact = addressInput.isNotBlank(),
-            onOpenPriorityEditor = { onPriorityEditorChange(true) }
-        )
         Column(
             modifier = Modifier.weight(if (addressInput.isBlank()) 0.58f else 1f).fillMaxWidth().verticalScroll(rememberScrollState())
         ) {
@@ -630,47 +703,6 @@ private fun RouteStopsContent(
             }
 
             Spacer(Modifier.height(6.dp))
-            OutlinedButton(
-                onClick = {
-                    if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
-                        message = "Inserisci strada e comune per cercare su OpenStreetMap."
-                    } else {
-                        coroutineScope.launch {
-                            isAlternativeSearching = true
-                            message = "Ricerca alternativa su OpenStreetMap…"
-                            try {
-                                val point = OsrmClient.geocodeOpenStreetMap(
-                                    "${parsed.street} ${parsed.houseNumber}, ${parsed.municipality}, Italia"
-                                )
-                                if (point == null) {
-                                    message = "OpenStreetMap non ha trovato questo indirizzo. Puoi comunque aggiungere la fermata e assegnarle un pin sulla mappa."
-                                } else {
-                                    addResolvedAddress(
-                                        parsed.street,
-                                        parsed.houseNumber,
-                                        parsed.municipality,
-                                        point.latitude,
-                                        point.longitude,
-                                        "OpenStreetMap"
-                                    )
-                                }
-                            } catch (exception: Exception) {
-                                message = "Ricerca OpenStreetMap non riuscita: ${exception.message ?: "errore di rete"}"
-                            } finally {
-                                isAlternativeSearching = false
-                            }
-                        }
-                    }
-                },
-                enabled = !isAlternativeSearching,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (isAlternativeSearching) "Ricerca OpenStreetMap…" else "Cerca coordinate con OpenStreetMap")
-            }
-            Text(
-                "Ricerca alternativa per strade e località non riconosciute da Google. Dati © OpenStreetMap contributors.",
-                style = MaterialTheme.typography.bodySmall
-            )
             Button(
                 onClick = {
                     if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
@@ -706,7 +738,7 @@ private fun RouteStopsContent(
         }
 
         if (addressInput.isBlank()) {
-        if (stops.size > 1) {
+        if (stops.isNotEmpty()) {
             OutlinedButton(
                 onClick = {
                     val startLat = route?.startLatitude
@@ -782,9 +814,9 @@ private fun RouteStopsContent(
                                     }
                                     routeViewModel.saveNavigationOrder(orderedIds)
                                     optimizationMessage = if (priorityCircles.isEmpty()) {
-                                        "Ordine stradale ottimizzato. Controlla la sequenza e poi conferma l'ordine di caricamento."
+                                        "Ordine delle fermate ottimizzato."
                                     } else {
-                                        "Percorso ottimizzato rispettando l'ordine delle aree prioritarie. Controlla la sequenza e conferma l'ordine di caricamento."
+                                        "Percorso ottimizzato rispettando le aree prioritarie."
                                     }
                                 }
                             } catch (exception: Exception) {
@@ -804,35 +836,28 @@ private fun RouteStopsContent(
                 Text(optimizationMessage, style = MaterialTheme.typography.bodySmall)
             }
         }
-        val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
-        Button(
-            onClick = {
-                if (nextStop != null) {
-                    officialNavigationStop = nextStop
-                    temporaryReturnStop = null
-                    integratedNavigationStop = nextStop
-                }
-            },
-            enabled = nextStop != null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (nextStop == null) "Tutte le fermate consegnate" else "Avvia navigazione · prossima fermata")
-        }
-        if (nextStop == null && route?.startLatitude != null && route.startLongitude != null) {
-            OutlinedButton(
-                onClick = { integratedNavigationToStart = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Rientra alla partenza") }
-        }
-        if (route != null && !route.isConfirmed && stops.isNotEmpty()) {
-            OutlinedButton(
+        if (route?.isOptimized == true) {
+            val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
+            Button(
                 onClick = {
-                    routeViewModel.confirmLoadingOrder(stops.map { it.id })
+                    if (nextStop != null) {
+                        officialNavigationStop = nextStop
+                        temporaryReturnStop = null
+                        integratedNavigationStop = nextStop
+                    }
                 },
+                enabled = nextStop != null,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Conferma ordine di caricamento") }
-        }
-        val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
+            ) {
+                Text(if (nextStop == null) "Tutte le fermate consegnate" else "Avvia navigazione · prossima fermata")
+            }
+            if (nextStop == null && route?.startLatitude != null && route.startLongitude != null) {
+                OutlinedButton(
+                    onClick = { integratedNavigationToStart = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Rientra alla partenza") }
+            }
+            val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
         val skippedStops = if (officialNumber != null && temporaryReturnStop == null) {
             stops.filter { stop ->
                 (stop.navigationNumber ?: stop.insertionNumber) < officialNumber &&
@@ -967,159 +992,6 @@ private fun RouteStopsContent(
         }
     }
 
-}
-
-@Composable
-private fun RouteMapPanel(
-    routeId: Long,
-    route: DeliveryRouteEntity?,
-    stops: List<RouteStopEntity>,
-    routeViewModel: RouteViewModel,
-    compact: Boolean,
-    onOpenPriorityEditor: () -> Unit
-) {
-    val context = LocalContext.current
-    val fusedLocationClient = remember {
-        LocationServices.getFusedLocationProviderClient(context)
-    }
-    var message by remember { mutableStateOf("") }
-    val circles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
-
-    val startPoint = if (route?.startLatitude != null && route.startLongitude != null) {
-        LatLng(route.startLatitude, route.startLongitude)
-    } else {
-        stops.firstOrNull { it.latitude != null && it.longitude != null }?.let {
-            LatLng(it.latitude!!, it.longitude!!)
-        } ?: LatLng(40.977, 14.230)
-    }
-    val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(startPoint, 12f)
-    }
-
-    fun readCurrentLocation() {
-        try {
-            fusedLocationClient.getCurrentLocation(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                CancellationTokenSource().token
-            ).addOnSuccessListener { location: Location? ->
-                val current = location
-                if (current != null) {
-                    routeViewModel.setStartLocation(current.latitude, current.longitude)
-                    message = "Partenza impostata automaticamente dalla posizione GPS."
-                } else {
-                    fusedLocationClient.lastLocation
-                        .addOnSuccessListener { last ->
-                            if (last != null) {
-                                routeViewModel.setStartLocation(last.latitude, last.longitude)
-                                message = "Partenza impostata dall'ultima posizione GPS disponibile."
-                            } else {
-                                message = "Posizione GPS non disponibile. Verifica che il GPS sia attivo."
-                            }
-                        }
-                        .addOnFailureListener {
-                            message = "Impossibile leggere la posizione GPS."
-                        }
-                }
-            }.addOnFailureListener {
-                message = "Errore durante la lettura della posizione GPS."
-            }
-        } catch (_: SecurityException) {
-            message = "Permesso GPS non disponibile."
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        if (
-            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) {
-            readCurrentLocation()
-        } else {
-            message = "Per impostare automaticamente la partenza, autorizza la posizione."
-        }
-    }
-
-    fun requestGps() {
-        val fineGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (fineGranted || coarseGranted) {
-            readCurrentLocation()
-        } else {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
-        }
-    }
-
-    LaunchedEffect(routeId, route?.startLatitude, route?.startLongitude) {
-        if (route?.startLatitude == null || route.startLongitude == null) {
-            requestGps()
-        } else {
-            cameraPositionState.animate(
-                CameraUpdateFactory.newLatLngZoom(
-                    LatLng(route.startLatitude, route.startLongitude),
-                    13f
-                )
-            )
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(modifier = Modifier.fillMaxWidth().height(if (compact) 88.dp else 135.dp)) {
-            GoogleMap(
-                modifier = Modifier.fillMaxSize(),
-                cameraPositionState = cameraPositionState,
-                onMapClick = { }
-            ) {
-                circles.forEach { circle ->
-                    Circle(
-                        center = LatLng(circle.centerLatitude, circle.centerLongitude),
-                        radius = circle.radiusMeters,
-                        strokeColor = Color(0xFF1565C0),
-                        fillColor = Color(0x221565C0),
-                        strokeWidth = 2f
-                    )
-                }
-                if (route?.startLatitude != null && route.startLongitude != null) {
-                    Marker(
-                        state = rememberUpdatedMarkerState(
-                            position = LatLng(route.startLatitude, route.startLongitude)
-                        ),
-                        title = "Partenza GPS"
-                    )
-                }
-                stops.forEach { stop ->
-                    if (stop.latitude != null && stop.longitude != null) {
-                        Marker(
-                            state = rememberUpdatedMarkerState(
-                                position = LatLng(stop.latitude, stop.longitude)
-                            ),
-                            title = "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}"
-                        )
-                    }
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = onOpenPriorityEditor,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Gestisci cerchi di priorità (${circles.size})")
-        }
-        if (message.isNotBlank()) {
-            Text(message, style = MaterialTheme.typography.bodySmall)
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
