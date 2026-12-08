@@ -213,6 +213,7 @@ private fun RouteStopsContent(
     var message by remember { mutableStateOf("") }
     var googlePredictions by remember { mutableStateOf<List<AutocompletePrediction>>(emptyList()) }
     var isGoogleSearching by remember { mutableStateOf(false) }
+    var isAlternativeSearching by remember { mutableStateOf(false) }
     var requestSequence by remember { mutableIntStateOf(0) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
     var stopInDetails by remember { mutableStateOf<RouteStopEntity?>(null) }
@@ -596,6 +597,47 @@ private fun RouteStopsContent(
             }
 
             Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = {
+                    if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
+                        message = "Inserisci strada e comune per cercare su OpenStreetMap."
+                    } else {
+                        coroutineScope.launch {
+                            isAlternativeSearching = true
+                            message = "Ricerca alternativa su OpenStreetMap…"
+                            try {
+                                val point = OsrmClient.geocodeOpenStreetMap(
+                                    "${parsed.street} ${parsed.houseNumber}, ${parsed.municipality}, Italia"
+                                )
+                                if (point == null) {
+                                    message = "OpenStreetMap non ha trovato questo indirizzo. Puoi comunque aggiungere la fermata e assegnarle un pin sulla mappa."
+                                } else {
+                                    addResolvedAddress(
+                                        parsed.street,
+                                        parsed.houseNumber,
+                                        parsed.municipality,
+                                        point.latitude,
+                                        point.longitude,
+                                        "OpenStreetMap"
+                                    )
+                                }
+                            } catch (exception: Exception) {
+                                message = "Ricerca OpenStreetMap non riuscita: ${exception.message ?: "errore di rete"}"
+                            } finally {
+                                isAlternativeSearching = false
+                            }
+                        }
+                    }
+                },
+                enabled = !isAlternativeSearching,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isAlternativeSearching) "Ricerca OpenStreetMap…" else "Cerca coordinate con OpenStreetMap")
+            }
+            Text(
+                "Ricerca alternativa per strade e località non riconosciute da Google. Dati © OpenStreetMap contributors.",
+                style = MaterialTheme.typography.bodySmall
+            )
             Button(
                 onClick = {
                     if (parsed.street.isBlank() || parsed.municipality.isBlank()) {
