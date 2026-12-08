@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.ruralroute.app.data.OsrmClient
 import com.example.ruralroute.app.data.OsrmRoute
+import com.example.ruralroute.app.data.RouteStopEntity
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -59,6 +61,9 @@ fun IntegratedNavigationDialog(
     destinationLongitude: Double?,
     avoidTolls: Boolean,
     isReturnToStart: Boolean = false,
+    nearbyStops: List<RouteStopEntity> = emptyList(),
+    onNavigateToNearbyStop: (RouteStopEntity) -> Unit = {},
+    onSaveCurrentLocation: (LatLng, String, String, String) -> Unit = { _, _, _, _ -> },
     onDelivered: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -89,6 +94,12 @@ fun IntegratedNavigationDialog(
         )
     }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var dismissedNearbyStopId by remember { mutableStateOf<Long?>(null) }
+    var showSaveLocationForm by remember { mutableStateOf(false) }
+    var savedStreet by remember { mutableStateOf("") }
+    var savedHouseNumber by remember { mutableStateOf("") }
+    var savedMunicipality by remember { mutableStateOf("") }
+    var saveLocationError by remember { mutableStateOf("") }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -192,6 +203,20 @@ fun IntegratedNavigationDialog(
         } ?: route?.maneuvers?.lastOrNull()
     }
 
+    val nearbyCandidate = remember(currentLocation, nearbyStops, dismissedNearbyStopId) {
+        val current = currentLocation
+        if (current == null) null else nearbyStops
+            .asSequence()
+            .filter { it.id != dismissedNearbyStopId && it.latitude != null && it.longitude != null }
+            .map { stop ->
+                val result = FloatArray(1)
+                Location.distanceBetween(current.latitude, current.longitude, stop.latitude!!, stop.longitude!!, result)
+                stop to result[0]
+            }
+            .filter { it.second in 1f..400f }
+            .minByOrNull { it.second }
+    }
+
     val distanceToManeuver = remember(nextManeuver, currentLocation) {
         val current = currentLocation
         if (current == null || nextManeuver == null) null else {
@@ -232,6 +257,19 @@ fun IntegratedNavigationDialog(
                         }
                     }
                 }
+                nearbyCandidate?.let { (stop, distance) ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Consegna nelle vicinanze", style = MaterialTheme.typography.titleSmall)
+                            Text("${stop.street} ${stop.houseNumber}, ${stop.municipality} · ${distance.roundToInt()} m")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { onNavigateToNearbyStop(stop) }) { Text("Vai a questa") }
+                                OutlinedButton(onClick = { dismissedNearbyStopId = stop.id }) { Text("Ignora") }
+                            }
+                            Text("Il suggerimento non cambia l'ordine ufficiale del giro.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 GoogleMap(
                     modifier = Modifier.fillMaxWidth().height(300.dp),
                     cameraPositionState = cameraState
@@ -259,6 +297,52 @@ fun IntegratedNavigationDialog(
                 }
                 if (error.isNotBlank()) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(
+                    onClick = { showSaveLocationForm = !showSaveLocationForm; saveLocationError = "" },
+                    enabled = currentLocation != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Salva posizione GPS nell'archivio") }
+                if (showSaveLocationForm) {
+                    OutlinedTextField(
+                        value = savedStreet,
+                        onValueChange = { savedStreet = it },
+                        label = { Text("Nome della strada") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = savedHouseNumber,
+                        onValueChange = { savedHouseNumber = it },
+                        label = { Text("Civico (facoltativo)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = savedMunicipality,
+                        onValueChange = { savedMunicipality = it },
+                        label = { Text("Comune") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            if (savedStreet.isBlank() || savedMunicipality.isBlank()) {
+                                saveLocationError = "Inserisci almeno strada e comune."
+                            } else {
+                                currentLocation?.let { point ->
+                                    onSaveCurrentLocation(point, savedStreet.trim(), savedHouseNumber.trim(), savedMunicipality.trim())
+                                    showSaveLocationForm = false
+                                    savedStreet = ""
+                                    savedHouseNumber = ""
+                                    savedMunicipality = ""
+                                    saveLocationError = "Posizione salvata nell'archivio."
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Salva indirizzo e coordinate") }
+                    if (saveLocationError.isNotBlank()) Text(saveLocationError, style = MaterialTheme.typography.bodySmall, color = if (saveLocationError.startsWith("Posizione")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 }
                 Text(
                     "Il percorso viene aggiornato periodicamente usando la posizione GPS. Tieni il telefono fissato in sicurezza e rispetta la segnaletica.",
