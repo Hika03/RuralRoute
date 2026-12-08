@@ -232,18 +232,6 @@ private fun RouteStopsContent(
     val priorityCircles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
 
-    LaunchedEffect(stops, pendingDetailsAfterInsertionNumber) {
-        if (pendingDetailsAfterInsertionNumber >= 0) {
-            val newlyAdded = stops.firstOrNull { it.insertionNumber > pendingDetailsAfterInsertionNumber }
-            if (newlyAdded != null) {
-                stopInDetails = newlyAdded
-                pendingDetailsAfterInsertionNumber = -1
-                isFullScreenSearch = false
-                isSheetExpanded = true
-            }
-        }
-    }
-
     var addressInput by remember { mutableStateOf("") }
     var isFullScreenSearch by remember { mutableStateOf(false) }
     var isSheetExpanded by remember { mutableStateOf(false) }
@@ -272,6 +260,19 @@ private fun RouteStopsContent(
         LocationServices.getFusedLocationProviderClient(context)
     }
     var gpsMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(stops, pendingDetailsAfterInsertionNumber) {
+        if (pendingDetailsAfterInsertionNumber >= 0) {
+            val newlyAdded = stops.firstOrNull { it.insertionNumber > pendingDetailsAfterInsertionNumber }
+            if (newlyAdded != null) {
+                stopInDetails = newlyAdded
+                pendingDetailsAfterInsertionNumber = -1
+                isFullScreenSearch = false
+                isSheetExpanded = true
+            }
+        }
+    }
+
 
     fun readCurrentLocation() {
         try {
