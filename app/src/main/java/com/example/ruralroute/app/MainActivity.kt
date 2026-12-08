@@ -100,6 +100,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             RuralRouteTheme {
+                val settingsPreferences = remember {
+                    getSharedPreferences("ruralroute_settings", MODE_PRIVATE)
+                }
+                var avoidTollsSetting by remember {
+                    mutableStateOf(settingsPreferences.getBoolean("avoid_tolls", true))
+                }
                 var currentScreen by remember {
                     mutableStateOf("home")
                 }
@@ -128,6 +134,11 @@ class MainActivity : ComponentActivity() {
                     )
 
                     "settings" -> GithubSyncSettingsScreen(
+                        avoidTolls = avoidTollsSetting,
+                        onAvoidTollsChanged = { enabled ->
+                            avoidTollsSetting = enabled
+                            settingsPreferences.edit().putBoolean("avoid_tolls", enabled).apply()
+                        },
                         onBack = { currentScreen = "home" },
                         onSyncRequested = {
                             lifecycleScope.launch {
@@ -144,6 +155,7 @@ class MainActivity : ComponentActivity() {
                         addressViewModel = addressViewModel,
                         routeViewModel = routeViewModel,
                         placesClient = placesClient,
+                        avoidTollsSetting = avoidTollsSetting,
                         onBack = {
                             currentScreen = "home"
                         }
