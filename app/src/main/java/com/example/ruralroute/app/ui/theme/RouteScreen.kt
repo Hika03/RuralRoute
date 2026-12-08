@@ -1106,7 +1106,8 @@ private fun RouteStopsContent(
                                     }
                                 }
                             } catch (exception: Exception) {
-                                optimizationMessage = "Ottimizzazione non riuscita: ${exception.message ?: "errore del servizio stradale"}"
+                                val errorMessage = exception.message ?: "errore del servizio stradale"
+                                optimizationMessage = "Ottimizzazione non riuscita: $errorMessage"
                             } finally {
                                 isOptimizingRoute = false
                             }

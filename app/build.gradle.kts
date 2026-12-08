@@ -36,7 +36,12 @@ android {
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
     }
 
+
+
     buildTypes {
+        debug {
+
+        }
         release {
             optimization {
                 enable = true
