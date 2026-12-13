@@ -10,7 +10,14 @@ import android.os.Looper
 import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +41,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -66,7 +76,10 @@ fun IntegratedNavigationDialog(
     isReturnToStart: Boolean = false,
     progressNumber: Int? = null,
     totalStops: Int = 0,
+    stops: List<RouteStopEntity> = emptyList(),
     nearbyStops: List<RouteStopEntity> = emptyList(),
+    onNotDelivered: () -> Unit = {},
+    onSelectStop: (RouteStopEntity) -> Unit = {},
     onNavigateToNearbyStop: (RouteStopEntity) -> Unit = {},
     onSaveCurrentLocation: (LatLng, String, String, String) -> Unit = { _, _, _, _ -> },
     onDelivered: () -> Unit,
@@ -94,6 +107,7 @@ fun IntegratedNavigationDialog(
     var savedMunicipality by remember { mutableStateOf("") }
     var saveLocationError by remember { mutableStateOf("") }
     var nearbyAlertedId by remember { mutableStateOf<Long?>(null) }
+    var showStopsList by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -166,83 +180,222 @@ fun IntegratedNavigationDialog(
         if (nearbyAlertedId != stop.id) nearbyAlertedId = stop.id
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (isReturnToStart) "Rientro al punto di partenza" else "Google Navigation")
-                if (!isReturnToStart && progressNumber != null && totalStops > 0) {
-                    Text(
-                        "$progressNumber/$totalStops",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(destinationAddress, style = MaterialTheme.typography.titleSmall)
-                if (activity == null) {
-                    Text("Impossibile inizializzare Google Navigation: Activity non disponibile.", color = MaterialTheme.colorScheme.error)
-                } else if (!hasLocationPermission) {
-                    Text("Autorizza la posizione per avviare la navigazione.")
-                } else if (destination == null) {
-                    Text(error.ifBlank { "Attendo le coordinate della destinazione…" })
-                } else {
-                    NavigationSdkMap(
-                        activity = activity,
-                        destination = destination!!,
-                        destinationTitle = destinationAddress,
-                        avoidTolls = avoidTolls,
-                        onError = { error = it },
-                        onStarted = { error = "" }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (isReturnToStart) "Rientro al punto di partenza" else "Navigazione integrata",
+                        style = MaterialTheme.typography.titleMedium
                     )
+                    if (!isReturnToStart && progressNumber != null && totalStops > 0) {
+                        Text(
+                            "$progressNumber/$totalStops · $destinationAddress",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(destinationAddress, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Esci") }
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    activity == null -> {
+                        Text(
+                            "Impossibile inizializzare Google Navigation: Activity non disponibile.",
+                            modifier = Modifier.align(Alignment.Center).padding(20.dp),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    !hasLocationPermission -> {
+                        Text(
+                            "Autorizza la posizione per avviare la navigazione.",
+                            modifier = Modifier.align(Alignment.Center).padding(20.dp)
+                        )
+                    }
+                    destination == null -> {
+                        Text(
+                            error.ifBlank { "Attendo le coordinate della destinazione…" },
+                            modifier = Modifier.align(Alignment.Center).padding(20.dp)
+                        )
+                    }
+                    else -> {
+                        NavigationSdkMap(
+                            activity = activity,
+                            destination = destination!!,
+                            destinationTitle = destinationAddress,
+                            avoidTolls = avoidTolls,
+                            onError = { error = it },
+                            onStarted = { error = "" },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
                 if (error.isNotBlank()) {
-                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        shadowElevation = 4.dp
+                    ) {
+                        Text(
+                            error,
+                            modifier = Modifier.padding(10.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
 
                 nearbyCandidate?.let { (stop, distance) ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        shadowElevation = 5.dp
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Consegna nelle vicinanze", style = MaterialTheme.typography.titleSmall)
-                            Text("${stop.street} ${stop.houseNumber}, ${stop.municipality} · ${distance.toInt()} m in linea d'aria")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onNavigateToNearbyStop(stop) }) { Text("Vai a questa") }
-                            }
+                            Text("${stop.street} ${stop.houseNumber}, ${stop.municipality} · ${distance.toInt()} m")
+                            Button(
+                                onClick = { onNavigateToNearbyStop(stop) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Vai a questa fermata") }
                         }
                     }
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        if (currentLocation == null) {
-                            error = "Attendo ancora una posizione GPS valida."
-                        } else {
-                            showSaveLocationForm = true
-                            saveLocationError = ""
+                if (showStopsList) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = MaterialTheme.shapes.large,
+                        shadowElevation = 10.dp
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Tutte le fermate", style = MaterialTheme.typography.titleLarge)
+                                TextButton(onClick = { showStopsList = false }) { Text("Chiudi") }
+                            }
+                            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                                items(stops.sortedBy { it.navigationNumber ?: it.insertionNumber }, key = { it.id }) { stop ->
+                                    val delivered = stop.isDelivered
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (!delivered) {
+                                                    showStopsList = false
+                                                    onSelectStop(stop)
+                                                }
+                                            }
+                                            .padding(vertical = 10.dp, horizontal = 6.dp)
+                                    ) {
+                                        Text(
+                                            "${stop.navigationNumber ?: stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
+                                            color = if (delivered) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+                                                else MaterialTheme.colorScheme.onSurface,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            stop.municipality + if (delivered) " · Consegnato" else if (stop.deliveryOutcome.isNotBlank()) " · ${stop.deliveryOutcome}" else "",
+                                            color = if (delivered) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        androidx.compose.material3.HorizontalDivider()
+                                    }
+                                }
+                            }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = hasLocationPermission
-                ) { Text("Salva posizione GPS attuale nell'archivio") }
-
-                Button(onClick = onDelivered, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isReturnToStart) "Fine giro" else "Consegnato")
-                }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Chiudi navigazione")
+                    }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {}
-    )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!isReturnToStart) {
+                    Surface(
+                        modifier = Modifier.weight(1f).height(66.dp).clickable(onClick = onNotDelivered),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.large,
+                        tonalElevation = 2.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("✕", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("Non consegnato", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.weight(1f).height(66.dp).clickable(onClick = onDelivered),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                    tonalElevation = 2.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("✓", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(if (isReturnToStart) "Fine giro" else "Consegnato", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.weight(0.82f).height(66.dp).clickable { showStopsList = !showStopsList },
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                    tonalElevation = 2.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("☷", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Fermate", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (currentLocation == null) {
+                        error = "Attendo ancora una posizione GPS valida."
+                    } else {
+                        showSaveLocationForm = true
+                        saveLocationError = ""
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                enabled = hasLocationPermission
+            ) { Text("Salva posizione GPS attuale nell'archivio") }
+        }
+    }
 
     if (showSaveLocationForm && currentLocation != null) {
         AlertDialog(
@@ -308,7 +461,8 @@ private fun NavigationSdkMap(
     destinationTitle: String,
     avoidTolls: Boolean,
     onError: (String) -> Unit,
-    onStarted: () -> Unit
+    onStarted: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var navigationView by remember { mutableStateOf<NavigationView?>(null) }
 
@@ -320,7 +474,7 @@ private fun NavigationSdkMap(
     }
 
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(430.dp),
+        modifier = modifier.fillMaxSize(),
         factory = { viewContext ->
             NavigationView(viewContext).also { view ->
                 view.onCreate(null)
