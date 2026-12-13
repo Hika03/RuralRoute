@@ -1,12 +1,11 @@
 import java.util.Properties
 
 plugins {
+    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
-
-
 
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
@@ -37,21 +36,39 @@ android {
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
     }
 
+
+
     buildTypes {
+        debug {
+
+        }
         release {
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf("androidx.**", "kotlin.**")
             }
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures {
         compose = true
     }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+configurations.configureEach {
+    // Navigation SDK contiene già il runtime Maps SDK: evita una seconda copia
+    // introdotta transitivamente da Maps Compose o da altre dipendenze.
+    exclude(group = "com.google.android.gms", module = "play-services-maps")
 }
 
 dependencies {
@@ -77,5 +94,6 @@ dependencies {
     implementation(libs.maps.compose)
     implementation(libs.play.services.location)
     implementation(libs.places)
+    implementation(libs.navigation.sdk)
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 }
-

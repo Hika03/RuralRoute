@@ -2,6 +2,7 @@ package com.example.ruralroute.app
 
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,16 +15,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.example.ruralroute.app.data.AddressEntity
 import com.example.ruralroute.app.data.AddressRepository
 import com.example.ruralroute.app.data.AppDatabase
 import com.example.ruralroute.app.data.RouteRepository
+import com.example.ruralroute.app.sync.GithubArchiveSyncClient
+import com.example.ruralroute.app.sync.GithubOAuthClient
+import com.example.ruralroute.app.sync.GithubTokenStore
 import com.example.ruralroute.app.ui.AddressArchiveScreen
+import com.example.ruralroute.app.ui.AddressDraft
 import com.example.ruralroute.app.ui.MapTestScreen
+import com.example.ruralroute.app.ui.GithubSyncSettingsScreen
 import com.example.ruralroute.app.ui.RouteScreen
 import com.example.ruralroute.app.ui.theme.RuralRouteTheme
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.net.PlacesClient
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -62,6 +72,21 @@ class MainActivity : ComponentActivity() {
 
         val addressRepository = AddressRepository(database.addressDao())
         val routeRepository = RouteRepository(database.routeDao())
+        val githubTokenStore = GithubTokenStore(applicationContext)
+        val githubOAuthClient = GithubOAuthClient("Ov23liCVv2WtWDFBKIkT")
+        val archiveSyncClient = GithubArchiveSyncClient(addressRepository, githubTokenStore, githubOAuthClient)
+
+        lifecycleScope.launch {
+            addressRepository.allAddresses.debounce(1800).collect {
+                if (githubTokenStore.load() != null) {
+                    for (attempt in 0..2) {
+                        val result = runCatching { archiveSyncClient.sync() }
+                        if (result.isSuccess) break
+                        if (attempt < 2) delay(4000L * (attempt + 1))
+                    }
+                }
+            }
+        }
 
         addressViewModel = ViewModelProvider(
             this,
@@ -75,6 +100,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             RuralRouteTheme {
+                val settingsPreferences = remember {
+                    getSharedPreferences("ruralroute_settings", MODE_PRIVATE)
+                }
+                var avoidTollsSetting by remember {
+                    mutableStateOf(settingsPreferences.getBoolean("avoid_tolls", true))
+                }
                 var currentScreen by remember {
                     mutableStateOf("home")
                 }
@@ -83,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf<AddressEntity?>(null)
                 }
                 var pickingArchiveLocation by remember { mutableStateOf(false) }
+                var pendingAddressDraft by remember { mutableStateOf<AddressDraft?>(null) }
                 var pickedLatitude by remember { mutableStateOf<Double?>(null) }
                 var pickedLongitude by remember { mutableStateOf<Double?>(null) }
                 var pickedAccuracy by remember { mutableStateOf<Double?>(null) }
@@ -96,13 +128,34 @@ class MainActivity : ComponentActivity() {
                         onArchive = {
                             currentScreen = "archive"
                         },
-                        onSettings = { }
+                        onSettings = {
+                            currentScreen = "settings"
+                        }
+                    )
+
+                    "settings" -> GithubSyncSettingsScreen(
+                        avoidTolls = avoidTollsSetting,
+                        onAvoidTollsChanged = { enabled ->
+                            avoidTollsSetting = enabled
+                            settingsPreferences.edit().putBoolean("avoid_tolls", enabled).apply()
+                        },
+                        onBack = { currentScreen = "home" },
+                        onSyncRequested = {
+                            lifecycleScope.launch {
+                                val result = runCatching { archiveSyncClient.sync() }
+                                val message = result.getOrNull()?.message
+                                    ?: result.exceptionOrNull()?.message
+                                    ?: "Sincronizzazione non riuscita."
+                                Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+                            }
+                        }
                     )
 
                     "routes" -> RouteScreen(
                         addressViewModel = addressViewModel,
                         routeViewModel = routeViewModel,
                         placesClient = placesClient,
+                        avoidTollsSetting = avoidTollsSetting,
                         onBack = {
                             currentScreen = "home"
                         }
@@ -117,19 +170,22 @@ class MainActivity : ComponentActivity() {
                             addressForMap = address
                             currentScreen = "map"
                         },
-                        onChooseLocationOnMap = {
+                        onChooseLocationOnMap = { draft ->
+                            pendingAddressDraft = draft
                             pickingArchiveLocation = true
                             addressForMap = null
                             currentScreen = "map"
                         },
+                        initialDraft = pendingAddressDraft,
                         initialLatitude = pickedLatitude,
                         initialLongitude = pickedLongitude,
                         initialAccuracy = pickedAccuracy,
-                        openNewAddressDialog = pickedLatitude != null && pickedLongitude != null,
+                        openNewAddressDialog = pendingAddressDraft != null || (pickedLatitude != null && pickedLongitude != null),
                         onLocationSelectionConsumed = {
                             pickedLatitude = null
                             pickedLongitude = null
                             pickedAccuracy = null
+                            pendingAddressDraft = null
                         }
                     )
 

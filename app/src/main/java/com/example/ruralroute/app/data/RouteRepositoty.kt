@@ -14,14 +14,23 @@ class RouteRepository(private val routeDao: RouteDao) {
     fun getCircles(routeId: Long): Flow<List<PriorityCircleEntity>> =
         routeDao.getCirclesByPriority(routeId)
 
-    suspend fun createRoute(name: String): Long {
+    suspend fun createRoute(name: String, avoidTolls: Boolean = true): Long {
         return routeDao.insertRoute(
-            DeliveryRouteEntity(name = name)
+            DeliveryRouteEntity(name = name, avoidTolls = avoidTolls)
         )
     }
 
     suspend fun getRoute(routeId: Long): DeliveryRouteEntity? =
         routeDao.getRouteById(routeId)
+
+    suspend fun updateRoute(route: DeliveryRouteEntity) =
+        routeDao.updateRoute(route)
+
+    suspend fun saveNavigationOrder(routeId: Long, orderedStopIds: List<Long>) {
+        orderedStopIds.forEachIndexed { index, stopId ->
+            routeDao.setNavigationNumber(routeId, stopId, index + 1)
+        }
+    }
 
     suspend fun deleteRoute(route: DeliveryRouteEntity) =
         routeDao.deleteRoute(route)

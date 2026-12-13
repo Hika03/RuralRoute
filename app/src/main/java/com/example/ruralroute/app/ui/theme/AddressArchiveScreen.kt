@@ -25,13 +25,21 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 
+data class AddressDraft(
+    val street: String = "",
+    val houseNumber: String = "",
+    val municipality: String = "",
+    val notes: String = ""
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddressArchiveScreen(
     viewModel: AddressViewModel,
     onBack: () -> Unit,
     onShowOnMap: (AddressEntity) -> Unit,
-    onChooseLocationOnMap: () -> Unit,
+    onChooseLocationOnMap: (AddressDraft) -> Unit,
+    initialDraft: AddressDraft? = null,
     initialLatitude: Double? = null,
     initialLongitude: Double? = null,
     initialAccuracy: Double? = null,
@@ -144,10 +152,11 @@ fun AddressArchiveScreen(
                 onLocationSelectionConsumed()
             },
             onLocationSelectionConsumed = onLocationSelectionConsumed,
-            onChooseLocationOnMap = {
+            onChooseLocationOnMap = { draft ->
                 showDialog = false
-                onChooseLocationOnMap()
+                onChooseLocationOnMap(draft)
             },
+            initialDraft = initialDraft,
             onSave = {
                 viewModel.insertAddress(it)
                 showDialog = false
@@ -171,7 +180,7 @@ fun AddressArchiveScreen(
         AlertDialog(
             onDismissRequest = { addressToDelete = null },
             title = { Text("Eliminare indirizzo?") },
-            text = { Text("Vuoi eliminare definitivamente ${address.street} ${address.houseNumber.orEmpty()}?") },
+            text = { Text("Vuoi rimuovere ${address.street} ${address.houseNumber.orEmpty()} dall'archivio? La rimozione verrà sincronizzata anche sull'altro telefono.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteAddress(address)
@@ -298,13 +307,14 @@ private fun NewAddressDialog(
     initialAccuracy: Double?,
     onDismiss: () -> Unit,
     onLocationSelectionConsumed: () -> Unit,
-    onChooseLocationOnMap: () -> Unit,
+    onChooseLocationOnMap: (AddressDraft) -> Unit,
+    initialDraft: AddressDraft?,
     onSave: (AddressEntity) -> Unit
 ) {
-    var street by remember { mutableStateOf("") }
-    var houseNumber by remember { mutableStateOf("") }
-    var municipality by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
+    var street by remember(initialDraft) { mutableStateOf(initialDraft?.street.orEmpty()) }
+    var houseNumber by remember(initialDraft) { mutableStateOf(initialDraft?.houseNumber.orEmpty()) }
+    var municipality by remember(initialDraft) { mutableStateOf(initialDraft?.municipality.orEmpty()) }
+    var notes by remember(initialDraft) { mutableStateOf(initialDraft?.notes.orEmpty()) }
     var latitude by remember { mutableStateOf(initialLatitude?.toString().orEmpty()) }
     var longitude by remember { mutableStateOf(initialLongitude?.toString().orEmpty()) }
     var gpsVerified by remember { mutableStateOf(false) }
@@ -343,7 +353,11 @@ private fun NewAddressDialog(
                 HorizontalDivider()
                 Text("Coordinate GPS", style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(
-                    onClick = onChooseLocationOnMap,
+                    onClick = {
+                        onChooseLocationOnMap(
+                            AddressDraft(street, houseNumber, municipality, notes)
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Scegli posizione sulla mappa")

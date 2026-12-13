@@ -27,7 +27,7 @@ class AddressViewModel(
 
     fun updateAddress(address: AddressEntity) {
         viewModelScope.launch {
-            repository.update(address)
+            repository.update(address.copy(updatedAt = System.currentTimeMillis()))
         }
     }
 
