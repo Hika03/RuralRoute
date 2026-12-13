@@ -605,7 +605,24 @@ private fun NavigationSdkMap(
                                     navigator.startGuidance()
                                     onStarted()
                                 } else {
-                                    onError("Google Navigation non ha trovato il percorso: $status")
+                                    val detail = when (status) {
+                                        Navigator.RouteStatus.NETWORK_ERROR ->
+                                            "Google Navigation non riesce a raggiungere il servizio di calcolo percorso. Verifica connessione dati, VPN/DNS, fatturazione Google Cloud e che la chiave API consenta Navigation SDK for Android."
+                                        Navigator.RouteStatus.NO_ROUTE_FOUND ->
+                                            "Google Navigation non trova un percorso stradale per questa destinazione. Controlla le coordinate della fermata."
+                                        Navigator.RouteStatus.LOCATION_DISABLED ->
+                                            "Il GPS del dispositivo è disattivato. Attivalo e riprova."
+                                        Navigator.RouteStatus.LOCATION_UNKNOWN ->
+                                            "Google Navigation non riesce a ottenere una posizione GPS valida. Attendi il fix GPS e riprova."
+                                        Navigator.RouteStatus.ROUTE_CANCELED ->
+                                            "Calcolo del percorso annullato perché è stata richiesta una nuova destinazione."
+                                        Navigator.RouteStatus.QUOTA_CHECK_FAILED ->
+                                            "Quota Google Navigation esaurita o non disponibile. Controlla quote e fatturazione nel progetto Google Cloud."
+                                        Navigator.RouteStatus.WAYPOINT_ERROR ->
+                                            "Le coordinate della destinazione non sono valide o non sono riconosciute."
+                                        else -> "Google Navigation non ha trovato il percorso: $status"
+                                    }
+                                    onError(detail)
                                 }
                             }
                     }
@@ -619,7 +636,7 @@ private fun NavigationSdkMap(
                                     NavigationApi.ErrorCode.TERMS_NOT_ACCEPTED ->
                                         "È necessario accettare le condizioni di Google Navigation."
                                     NavigationApi.ErrorCode.NETWORK_ERROR ->
-                                        "Errore di rete durante l'inizializzazione di Google Navigation."
+                                        "Google Navigation non raggiunge i propri servizi. Verifica connessione dati, fatturazione Google Cloud e abilitazione di Navigation SDK for Android per la chiave API."
                                     NavigationApi.ErrorCode.LOCATION_PERMISSION_MISSING ->
                                         "Google Navigation non dispone del permesso di localizzazione."
                                     else -> "Errore Google Navigation SDK: $errorCode"
