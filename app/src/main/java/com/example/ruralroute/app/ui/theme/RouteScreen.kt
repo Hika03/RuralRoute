@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.Geocoder
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +44,8 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.BitmapDescriptor
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.Marker
@@ -62,6 +67,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private fun numberedStopMarkerIcon(number: Int, delivered: Boolean): BitmapDescriptor {
+    val size = 96
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (delivered) android.graphics.Color.DKGRAY else android.graphics.Color.rgb(21, 101, 192)
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(size / 2f, size / 2f, 42f, paint)
+    paint.color = android.graphics.Color.WHITE
+    paint.textSize = if (number >= 100) 28f else 36f
+    paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    paint.textAlign = Paint.Align.CENTER
+    val baseline = size / 2f - (paint.ascent() + paint.descent()) / 2f
+    canvas.drawText(number.toString(), size / 2f, baseline, paint)
+    return BitmapDescriptorFactory.fromBitmap(bitmap)
+}
 
 private fun normalizeAddressPart(value: String): String {
     val normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
@@ -134,10 +157,11 @@ fun RouteScreen(
     val activeRouteId = routeViewModel.activeRouteId
     var routeName by remember { mutableStateOf("") }
     var isPriorityEditorOpen by remember { mutableStateOf(false) }
+    var isNavigationActive by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!isNavigationActive) TopAppBar(
                 title = {
                     Text(
                         when {
@@ -214,7 +238,10 @@ fun RouteScreen(
                 avoidTollsSetting = avoidTollsSetting,
                 showPriorityEditor = isPriorityEditorOpen,
                 onPriorityEditorChange = { isPriorityEditorOpen = it },
-                modifier = Modifier.fillMaxSize().padding(padding)
+                onNavigationVisibilityChanged = { isNavigationActive = it },
+                modifier = Modifier.fillMaxSize().then(
+                    if (isNavigationActive) Modifier else Modifier.padding(padding)
+                )
             )
         }
     }
@@ -230,6 +257,7 @@ private fun RouteStopsContent(
     avoidTollsSetting: Boolean,
     showPriorityEditor: Boolean,
     onPriorityEditorChange: (Boolean) -> Unit,
+    onNavigationVisibilityChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -268,6 +296,10 @@ private fun RouteStopsContent(
         LocationServices.getFusedLocationProviderClient(context)
     }
     var gpsMessage by remember { mutableStateOf("") }
+
+    SideEffect {
+        onNavigationVisibilityChanged(integratedNavigationStop != null || integratedNavigationToStart)
+    }
 
     LaunchedEffect(isFullScreenSearch) {
         if (isFullScreenSearch) searchFocusRequester.requestFocus()
@@ -854,9 +886,14 @@ private fun RouteStopsContent(
                             }
                             stops.forEach { stop ->
                                 if (stop.latitude != null && stop.longitude != null) {
+                                    val stopNumber = stop.navigationNumber ?: stop.insertionNumber
+                                    val markerIcon = remember(stop.id, stopNumber, stop.isDelivered) {
+                                        numberedStopMarkerIcon(stopNumber, stop.isDelivered)
+                                    }
                                     Marker(
                                         state = rememberUpdatedMarkerState(LatLng(stop.latitude, stop.longitude)),
-                                        title = "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}"
+                                        icon = markerIcon,
+                                        title = "$stopNumber. ${stop.street} ${stop.houseNumber}"
                                     )
                                 }
                             }
@@ -1189,13 +1226,43 @@ private fun RouteStopsContent(
             avoidTolls = avoidTollsSetting,
             progressNumber = target.navigationNumber ?: target.insertionNumber,
             totalStops = stops.size,
+            stops = stops,
             nearbyStops = if (temporaryReturnStop == null) stops.filter {
                 !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds &&
                     it.latitude != null && it.longitude != null
             } else emptyList(),
+            stops = stops,
             onNavigateToNearbyStop = { nearby ->
                 if (temporaryReturnStop == null) temporaryReturnStop = target
                 integratedNavigationStop = nearby
+            },
+            onSelectStop = { selected ->
+                if (temporaryReturnStop == null && selected.id != target.id) {
+                    temporaryReturnStop = target
+                }
+                integratedNavigationStop = selected
+            },
+            onNotDelivered = {
+                routeViewModel.updateStop(
+                    target.copy(isDelivered = false, deliveryOutcome = "Non consegnato"),
+                    invalidateOptimization = false
+                )
+                val resumeStop = temporaryReturnStop
+                if (resumeStop != null) {
+                    temporaryReturnStop = null
+                    officialNavigationStop = resumeStop
+                    integratedNavigationStop = resumeStop
+                } else {
+                    val currentIndex = stops.indexOfFirst { it.id == target.id }
+                    val followingStop = (if (currentIndex >= 0) stops.drop(currentIndex + 1) else emptyList())
+                        .firstOrNull { !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds }
+                        ?: stops.firstOrNull { !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds }
+                    officialNavigationStop = followingStop
+                    integratedNavigationStop = followingStop
+                    if (followingStop == null && route?.startLatitude != null && route.startLongitude != null) {
+                        integratedNavigationToStart = true
+                    }
+                }
             },
             onSaveCurrentLocation = { point, street, number, municipality ->
                 addressViewModel.insertAddress(
@@ -1243,6 +1310,11 @@ private fun RouteStopsContent(
             destinationLongitude = route.startLongitude,
             avoidTolls = avoidTollsSetting,
             isReturnToStart = true,
+            stops = stops,
+            onSelectStop = { selected ->
+                integratedNavigationToStart = false
+                integratedNavigationStop = selected
+            },
             onDelivered = { integratedNavigationToStart = false },
             onDismiss = { integratedNavigationToStart = false }
         )
@@ -1314,11 +1386,16 @@ private fun PriorityCircleEditor(
                 }
                 stops.forEach { stop ->
                     if (stop.latitude != null && stop.longitude != null) {
+                        val stopNumber = stop.navigationNumber ?: stop.insertionNumber
+                        val markerIcon = remember(stop.id, stopNumber, stop.isDelivered) {
+                            numberedStopMarkerIcon(stopNumber, stop.isDelivered)
+                        }
                         Marker(
                             state = rememberUpdatedMarkerState(
                                 position = LatLng(stop.latitude, stop.longitude)
                             ),
-                            title = "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}"
+                            icon = markerIcon,
+                            title = "$stopNumber. ${stop.street} ${stop.houseNumber}"
                         )
                     }
                 }
