@@ -312,6 +312,13 @@ private fun NavigationSdkMap(
 ) {
     var navigationView by remember { mutableStateOf<NavigationView?>(null) }
 
+    // Le istanze rilasciate non devono mai ricevere nuovamente eventi del lifecycle.
+    val destroyedViews = remember {
+        java.util.Collections.newSetFromMap(
+            java.util.IdentityHashMap<NavigationView, Boolean>()
+        )
+    }
+
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(430.dp),
         factory = { viewContext ->
@@ -320,30 +327,44 @@ private fun NavigationSdkMap(
                 navigationView = view
             }
         },
-        update = { }
+        update = { },
+        onRelease = { view ->
+            if (destroyedViews.add(view)) {
+                view.onDestroy()
+            }
+        }
     )
 
     DisposableEffect(activity, navigationView) {
         val lifecycleOwner = activity as? LifecycleOwner
         val view = navigationView
-        if (view == null) {
+        if (view == null || destroyedViews.contains(view)) {
             onDispose { }
         } else {
             var started = false
             var resumed = false
             val observer = LifecycleEventObserver { _, event ->
+                // Android può riprodurre gli eventi correnti quando si aggiunge
+                // un observer: non inoltrarli mai a una NavigationView già rilasciata.
+                if (destroyedViews.contains(view)) {
+                    return@LifecycleEventObserver
+                }
                 when (event) {
                     Lifecycle.Event.ON_START -> {
-                        view.onStart()
-                        started = true
+                        if (!started) {
+                            view.onStart()
+                            started = true
+                        }
                     }
                     Lifecycle.Event.ON_RESUME -> {
                         if (!started) {
                             view.onStart()
                             started = true
                         }
-                        view.onResume()
-                        resumed = true
+                        if (!resumed) {
+                            view.onResume()
+                            resumed = true
+                        }
                     }
                     Lifecycle.Event.ON_PAUSE -> {
                         if (resumed) {
@@ -361,15 +382,31 @@ private fun NavigationSdkMap(
                             started = false
                         }
                     }
+                    Lifecycle.Event.ON_DESTROY -> {
+                        if (resumed) {
+                            view.onPause()
+                            resumed = false
+                        }
+                        if (started) {
+                            view.onStop()
+                            started = false
+                        }
+                        if (destroyedViews.add(view)) {
+                            view.onDestroy()
+                        }
+                    }
                     else -> Unit
                 }
             }
             lifecycleOwner?.lifecycle?.addObserver(observer)
             onDispose {
                 lifecycleOwner?.lifecycle?.removeObserver(observer)
-                if (resumed) view.onPause()
-                if (started) view.onStop()
-                view.onDestroy()
+                if (!destroyedViews.contains(view)) {
+                    if (resumed) view.onPause()
+                    if (started) view.onStop()
+                }
+                // onDestroy viene gestito da AndroidView.onRelease (oppure ON_DESTROY),
+                // non qui: l'effetto può essere ricreato mentre la View è ancora in uso.
             }
         }
     }
