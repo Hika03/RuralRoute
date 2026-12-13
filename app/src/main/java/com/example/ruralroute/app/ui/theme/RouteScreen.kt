@@ -1226,7 +1226,6 @@ private fun RouteStopsContent(
             avoidTolls = avoidTollsSetting,
             progressNumber = target.navigationNumber ?: target.insertionNumber,
             totalStops = stops.size,
-            stops = stops,
             nearbyStops = if (temporaryReturnStop == null) stops.filter {
                 !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds &&
                     it.latitude != null && it.longitude != null
