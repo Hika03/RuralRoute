@@ -4,6 +4,8 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
@@ -119,6 +121,25 @@ class MainActivity : ComponentActivity() {
                 var pickedLongitude by remember { mutableStateOf<Double?>(null) }
                 var pickedAccuracy by remember { mutableStateOf<Double?>(null) }
 
+                BackHandler(enabled = currentScreen != "home") {
+                    when (currentScreen) {
+                        "map" -> {
+                            if (addressForMap != null || pickingArchiveLocation) {
+                                currentScreen = "archive"
+                                addressForMap = null
+                                pickingArchiveLocation = false
+                            } else currentScreen = "home"
+                        }
+                        "archive", "settings" -> currentScreen = "home"
+                        "routes" -> {
+                            if (routeViewModel.activeRouteId != null) {
+                                routeViewModel.closeRoute()
+                            } else currentScreen = "home"
+                        }
+                        else -> currentScreen = "home"
+                    }
+                }
+
                 when (currentScreen) {
                     "home" -> HomeScreen(
                         onNewRoute = {
@@ -162,6 +183,31 @@ class MainActivity : ComponentActivity() {
                     )
 
                     "archive" -> AddressArchiveScreen(
+                        onNavigate = { address ->
+                            val lat = address.latitude
+                            val lng = address.longitude
+                            if (lat != null && lng != null) {
+                                val navigationIntent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("google.navigation:q=$lat,$lng")
+                                )
+                                navigationIntent.setPackage("com.google.android.apps.maps")
+                                runCatching { startActivity(navigationIntent) }
+                                    .onFailure {
+                                        Toast.makeText(
+                                            applicationContext,
+                                            "Google Maps non disponibile per la navigazione.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            } else {
+                                Toast.makeText(
+                                    applicationContext,
+                                    "Questo indirizzo non ha coordinate salvate.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
                         viewModel = addressViewModel,
                         onBack = {
                             currentScreen = "home"
