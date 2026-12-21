@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/ruralroute-all-updates
+      - feature/ruralroute-dec21-fixes
   pull_request:
     branches:
       - feature/github-archive-sync
