@@ -1096,7 +1096,7 @@ private fun RouteStopsContent(
                                     for ((groupIndex, group) in groups.withIndex()) {
                                         val groupOrder = if (group.size > 1) {
                                             try {
-                                                OsrmClient.optimize(
+                                                OsrmClient.optimizeByRoadMatrix(
                                                     currentPoint,
                                                     group,
                                                     avoidTollsSetting
