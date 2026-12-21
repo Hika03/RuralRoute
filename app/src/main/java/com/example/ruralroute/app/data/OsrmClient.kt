@@ -144,6 +144,117 @@ object OsrmClient {
         )
     }
 
+    /**
+     * Ottimizza il percorso usando i tempi stradali reali della Table API.
+     * Parte dal punto corrente, costruisce un ordine greedy per durata e lo
+     * migliora con 2-opt (percorso aperto, senza ritorno al deposito).
+     * Per limiti dei servizi pubblici, processa gruppi fino a 75 fermate.
+     */
+    suspend fun optimizeByRoadMatrix(
+        start: LatLng,
+        stops: List<Pair<Long, LatLng>>,
+        avoidTolls: Boolean
+    ): List<Long> = withContext(Dispatchers.IO) {
+        require(stops.isNotEmpty()) { "Non ci sono fermate da ottimizzare." }
+        val ordered = mutableListOf<Long>()
+        var cursor = start
+        for (batch in stops.chunked(75)) {
+            val batchOrder = try {
+                optimizeBatchByRoadMatrix(cursor, batch, avoidTolls)
+            } catch (matrixError: Exception) {
+                // Il Trip service OSRM è il fallback stradale preferibile
+                // rispetto alla distanza geografica in linea d'aria.
+                optimize(cursor, batch, avoidTolls)
+            }
+            ordered += batchOrder
+            val lastId = batchOrder.lastOrNull()
+            if (lastId != null) cursor = batch.first { it.first == lastId }.second
+        }
+        ordered
+    }
+
+    private fun optimizeBatchByRoadMatrix(
+        start: LatLng,
+        stops: List<Pair<Long, LatLng>>,
+        avoidTolls: Boolean
+    ): List<Long> {
+        if (stops.size <= 1) return stops.map { it.first }
+        val points = listOf(start) + stops.map { it.second }
+        val coordinates = points.joinToString(";") { "${it.longitude},${it.latitude}" }
+        val exclude = if (avoidTolls) "&exclude=toll" else ""
+        val url = URL(
+            "$BASE_URL/table/v1/driving/$coordinates?annotations=duration,distance$exclude"
+        )
+        val json = getJsonWithFallback(url)
+        val raw = json.getJSONArray("durations")
+        val n = raw.length()
+        if (n != points.size) throw IllegalStateException("Matrice stradale incompleta.")
+        val costs = Array(n) { i ->
+            val row = raw.getJSONArray(i)
+            DoubleArray(n) { j ->
+                if (row.isNull(j)) Double.POSITIVE_INFINITY else row.optDouble(j, Double.POSITIVE_INFINITY)
+            }
+        }
+
+        // Il nodo 0 è la posizione di partenza; gli altri sono le fermate.
+        val pending = (1 until n).toMutableSet()
+        val path = mutableListOf<Int>()
+        var current = 0
+        while (pending.isNotEmpty()) {
+            val next = pending.minByOrNull { costs[current][it] }
+                ?: throw IllegalStateException("Impossibile scegliere la prossima fermata.")
+            if (!costs[current][next].isFinite()) {
+                throw IllegalStateException("Una o più fermate non sono raggiungibili su strada.")
+            }
+            path += next
+            pending.remove(next)
+            current = next
+        }
+
+        fun routeCost(candidate: List<Int>): Double {
+            var total = 0.0
+            var previous = 0
+            for (node in candidate) {
+                val leg = costs[previous][node]
+                if (!leg.isFinite()) return Double.POSITIVE_INFINITY
+                total += leg
+                previous = node
+            }
+            return total
+        }
+
+        // 2-opt per percorso aperto: rimuove deviazioni incrociate e riduce
+        // il tempo di percorrenza, tenendo conto anche dei sensi unici.
+        var bestCost = routeCost(path)
+        repeat(3) {
+            var improved = false
+            loop@ for (i in 0 until path.lastIndex) {
+                for (k in i + 1 until path.size) {
+                    val previous = if (i == 0) 0 else path[i - 1]
+                    val first = path[i]
+                    val last = path[k]
+                    val next = if (k + 1 < path.size) path[k + 1] else -1
+
+                    var delta = costs[previous][last] - costs[previous][first]
+                    if (next != -1) delta += costs[first][next] - costs[last][next]
+                    for (edge in i until k) {
+                        delta += costs[path[edge + 1]][path[edge]] -
+                            costs[path[edge]][path[edge + 1]]
+                    }
+
+                    if (delta < -0.5) {
+                        val reversed = path.subList(i, k + 1).reversed()
+                        for (offset in reversed.indices) path[i + offset] = reversed[offset]
+                        bestCost += delta
+                        improved = true
+                    }
+                }
+            }
+            if (!improved) return@repeat
+        }
+        path.map { stops[it - 1].first }
+    }
+
     suspend fun optimize(
         start: LatLng,
         stops: List<Pair<Long, LatLng>>,
