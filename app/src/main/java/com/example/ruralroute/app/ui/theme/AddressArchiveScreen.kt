@@ -38,6 +38,7 @@ fun AddressArchiveScreen(
     viewModel: AddressViewModel,
     onBack: () -> Unit,
     onShowOnMap: (AddressEntity) -> Unit,
+    onNavigate: (AddressEntity) -> Unit,
     onChooseLocationOnMap: (AddressDraft) -> Unit,
     initialDraft: AddressDraft? = null,
     initialLatitude: Double? = null,
@@ -124,6 +125,9 @@ fun AddressArchiveScreen(
                                 ) {
                                     TextButton(onClick = { onShowOnMap(address) }) {
                                         Text("Mappa")
+                                    }
+                                    TextButton(onClick = { onNavigate(address) }) {
+                                        Text("Naviga")
                                     }
                                     TextButton(onClick = { addressToDelete = address }) {
                                         Text("Elimina", color = MaterialTheme.colorScheme.error)
