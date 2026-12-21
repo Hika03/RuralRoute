@@ -470,42 +470,73 @@ private fun GpsCoordinateEditor(
     var isLoading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
+    var bestLocation by remember { mutableStateOf<Location?>(null) }
+
     fun acceptLocation(location: Location?) {
         if (location == null) {
             isLoading = false
             message = "GPS non disponibile. Puoi inserire le coordinate manualmente o salvare senza posizione."
             return
         }
+        val ageMillis = (android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000
+        if (ageMillis > 45_000L) {
+            isLoading = false
+            message = "La posizione disponibile è troppo vecchia (${ageMillis / 1000}s). Attendi un nuovo rilevamento GPS o scegli il punto sulla mappa."
+            return
+        }
         onGpsResult(location.latitude, location.longitude, location.accuracy)
         isLoading = false
-        message = "Posizione acquisita."
+        message = if (location.accuracy <= 20f) {
+            "Posizione acquisita con precisione ${location.accuracy.toInt()} m."
+        } else {
+            "Posizione acquisita, ma precisione ${location.accuracy.toInt()} m: per un civico preciso, verifica il punto sulla mappa."
+        }
     }
 
-    fun readCurrentLocation() {
-        isLoading = true
-        message = "Attendo la posizione GPS..."
+    fun readCurrentLocation(attempt: Int = 0) {
+        if (attempt == 0) {
+            isLoading = true
+            bestLocation = null
+            message = "Ricerca GPS ad alta precisione (più rilevamenti)..."
+        }
         try {
             fusedLocationClient.getCurrentLocation(
                 Priority.PRIORITY_HIGH_ACCURACY,
                 CancellationTokenSource().token
             ).addOnSuccessListener { location ->
-                if (location != null) {
-                    acceptLocation(location)
+                val candidate = location
+                if (candidate != null && (bestLocation == null || candidate.accuracy < bestLocation!!.accuracy)) {
+                    bestLocation = candidate
+                }
+                val best = bestLocation
+                if (best != null && best.accuracy <= 20f) {
+                    acceptLocation(best)
+                } else if (attempt < 2) {
+                    readCurrentLocation(attempt + 1)
+                } else if (best != null) {
+                    acceptLocation(best)
                 } else {
                     fusedLocationClient.lastLocation
                         .addOnSuccessListener { last -> acceptLocation(last) }
                         .addOnFailureListener {
                             isLoading = false
-                            message = "Non riesco a recuperare la posizione. Puoi inserire le coordinate manualmente."
+                            message = "Non riesco a recuperare la posizione. Inserisci le coordinate manualmente o scegli il punto sulla mappa."
                         }
                 }
             }.addOnFailureListener {
-                fusedLocationClient.lastLocation
-                    .addOnSuccessListener { last -> acceptLocation(last) }
-                    .addOnFailureListener {
-                        isLoading = false
-                        message = "GPS non disponibile. Puoi inserire le coordinate manualmente."
+                if (attempt < 2) {
+                    readCurrentLocation(attempt + 1)
+                } else {
+                    val best = bestLocation
+                    if (best != null) acceptLocation(best) else {
+                        fusedLocationClient.lastLocation
+                            .addOnSuccessListener { last -> acceptLocation(last) }
+                            .addOnFailureListener {
+                                isLoading = false
+                                message = "GPS non disponibile. Inserisci le coordinate manualmente o scegli il punto sulla mappa."
+                            }
                     }
+                }
             }
         } catch (_: SecurityException) {
             isLoading = false
