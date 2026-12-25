@@ -158,6 +158,7 @@ fun RouteScreen(
     var routeName by remember { mutableStateOf("") }
     var isPriorityEditorOpen by remember { mutableStateOf(false) }
     var isNavigationActive by remember { mutableStateOf(false) }
+    var routePendingDeletion by remember { mutableStateOf<DeliveryRouteEntity?>(null) }
 
     Scaffold(
         topBar = {
@@ -212,20 +213,48 @@ fun RouteScreen(
                     LazyColumn {
                         items(routes, key = { it.id }) { route ->
                             Card(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                                onClick = { routeViewModel.openRoute(route.id) }
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
                             ) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text(route.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        if (route.isConfirmed) "Percorso confermato"
-                                        else if (route.isOptimized) "Percorso ottimizzato"
-                                        else "Da completare"
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).clickable { routeViewModel.openRoute(route.id) }
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Text(route.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            if (route.isConfirmed) "Percorso confermato"
+                                            else if (route.isOptimized) "Percorso ottimizzato"
+                                            else "Da completare"
+                                        )
+                                    }
+                                    TextButton(onClick = { routePendingDeletion = route }) {
+                                        Text("Elimina", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+                routePendingDeletion?.let { routeToDelete ->
+                    AlertDialog(
+                        onDismissRequest = { routePendingDeletion = null },
+                        title = { Text("Eliminare il giro?") },
+                        text = { Text("Il giro «${routeToDelete.name}» e tutte le sue fermate e i cerchi di priorità verranno eliminati. L'archivio permanente non verrà modificato.") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    routeViewModel.deleteRoute(routeToDelete)
+                                    routePendingDeletion = null
+                                }
+                            ) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { routePendingDeletion = null }) { Text("Annulla") }
+                        }
+                    )
                 }
             }
         } else {
@@ -435,7 +464,6 @@ private fun RouteStopsContent(
                     "Questo civico è già presente: fermata ${existing.insertionNumber}. Puoi aggiornare il totale dei pacchi."
                 }
             } else {
-                pendingDetailsAfterInsertionNumber = stops.maxOfOrNull { it.insertionNumber } ?: 0
                 routeViewModel.addStop(
                     addressId = null,
                     recipientName = "",
@@ -568,14 +596,17 @@ private fun RouteStopsContent(
                 val municipalityMatch = parsed.municipality.isNotBlank() &&
                     normalizeAddressPart(address.municipality) == normalizeAddressPart(parsed.municipality)
                 val score = when {
-                    streetMatch && municipalityMatch && numberMatch -> 100
-                    streetMatch && municipalityMatch -> 90
+                    streetMatch && municipalityMatch && numberMatch -> 120
+                    streetMatch && municipalityMatch -> 100
+                    streetMatch && parsed.municipality.isBlank() && numberMatch -> 80
+                    streetMatch && parsed.municipality.isBlank() -> 70
+                    streetMatch -> 60
                     else -> 0
                 }
                 address to score
             }.filter { it.second > 0 }
                 .sortedByDescending { it.second }
-                .take(5)
+                .take(7)
                 .map { it.first }
         }
     }
@@ -605,22 +636,25 @@ private fun RouteStopsContent(
         val typedStreet = parsed.street.trim()
         val typedNumber = parsed.houseNumber.trim()
         val typedMunicipality = parsed.municipality.trim()
-        val exactStreet = typedStreet.isNotBlank() && normalizeAddressPart(typedStreet) == normalizeAddressPart(address.street)
+        val streetMatches = typedStreet.isNotBlank() && sameStreet(typedStreet, address.street)
+        val exactStreet = typedStreet.isNotBlank() &&
+            normalizeAddressPart(typedStreet) == normalizeAddressPart(address.street)
         val exactNumber = typedNumber.isNotBlank() &&
             normalizeAddressPart(typedNumber) == normalizeAddressPart(address.houseNumber.orEmpty())
         val exactMunicipality = typedMunicipality.isNotBlank() &&
             normalizeAddressPart(typedMunicipality) == normalizeAddressPart(address.municipality)
+        val municipalityMatches = typedMunicipality.isBlank() || exactMunicipality
 
-        if (!exactStreet || !exactMunicipality) {
-            message = "Per riutilizzare un indirizzo dell'archivio deve corrispondere la stessa via e lo stesso comune."
+        if (!streetMatches || !municipalityMatches) {
+            message = "Per selezionare un indirizzo dell'archivio, controlla la via e il comune mostrati nel suggerimento."
             return
         }
 
-        // Il civico diverso è un suggerimento valido, ma non autorizza il riuso delle coordinate.
-        val useArchivedCoordinates = exactNumber
+        // Le coordinate salvate vengono riutilizzate soltanto se via, civico e comune sono esatti.
+        val useArchivedCoordinates = exactStreet && exactNumber && exactMunicipality
         val stopStreet = if (useArchivedCoordinates) address.street else typedStreet
         val stopNumber = if (useArchivedCoordinates) address.houseNumber.orEmpty() else typedNumber
-        val stopMunicipality = address.municipality
+        val stopMunicipality = if (typedMunicipality.isBlank()) address.municipality else typedMunicipality
         val latitude = if (useArchivedCoordinates) address.latitude else null
         val longitude = if (useArchivedCoordinates) address.longitude else null
 
