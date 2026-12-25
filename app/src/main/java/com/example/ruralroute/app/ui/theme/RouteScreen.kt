@@ -163,6 +163,11 @@ fun RouteScreen(
     Scaffold(
         topBar = {
             if (!isNavigationActive) TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary
+                ),
                 title = {
                     Text(
                         when {
@@ -213,7 +218,10 @@ fun RouteScreen(
                     LazyColumn {
                         items(routes, key = { it.id }) { route ->
                             Card(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -754,6 +762,7 @@ private fun RouteStopsContent(
                             }) { Text("🎙") }
                         },
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
+                        shape = RoundedCornerShape(18.dp),
                         singleLine = true
                     )
                     TextButton(onClick = {
@@ -846,10 +855,11 @@ private fun RouteStopsContent(
                         },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
                             .onFocusChanged { focus -> if (focus.isFocused) isFullScreenSearch = true },
+                        shape = RoundedCornerShape(18.dp),
                         singleLine = true
                     )
 
-                    Box(Modifier.fillMaxWidth().weight(0.52f)) {
+                    Box(Modifier.fillMaxWidth().weight(0.58f)) {
                         GoogleMap(
                             modifier = Modifier.fillMaxSize(),
                             cameraPositionState = routeMapCameraState,
@@ -1023,7 +1033,11 @@ private fun RouteStopsContent(
                         }
                     } else emptyList()
 
-                    Column(Modifier.weight(0.48f).fillMaxWidth()) {
+                    Column(
+                        Modifier.weight(0.42f).fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                            .padding(top = 6.dp)
+                    ) {
                         if (skippedStops.isNotEmpty()) {
                             Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
                                 Text(
@@ -1190,7 +1204,7 @@ private fun RouteStopsContent(
                                 enabled = !isOptimizingRoute && stops.isNotEmpty(),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(if (isOptimizingRoute) "Ottimizzazione…" else "Ottimizza")
+                                Text(if (isOptimizingRoute) "Calcolo percorso…" else "Ottimizza percorso")
                             }
                             val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
                             Button(
@@ -1207,7 +1221,7 @@ private fun RouteStopsContent(
                                     (nextStop != null || (route.startLatitude != null && route.startLongitude != null)),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(if (nextStop != null) "Naviga" else "Rientra")
+                                Text(if (nextStop != null) "Avvia navigazione" else "Rientra al deposito")
                             }
                         }
                         if (optimizationMessage.isNotBlank()) {
@@ -1616,13 +1630,21 @@ private fun StopRow(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                stop.isDelivered -> MaterialTheme.colorScheme.surfaceVariant
+                isSkippedWarning -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surface
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (stop.isDelivered) 0.dp else 2.dp),
         onClick = onClick
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
+                    "${stop.navigationNumber ?: stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
                     style = MaterialTheme.typography.titleSmall
                 )
                 if (isSkippedWarning) Text("⚠", color = Color(0xFFD69E00), style = MaterialTheme.typography.titleMedium)
