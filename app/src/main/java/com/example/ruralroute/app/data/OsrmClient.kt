@@ -252,7 +252,7 @@ object OsrmClient {
             }
             if (!improved) return@repeat
         }
-        path.map { stops[it - 1].first }
+        return path.map { stops[it - 1].first }
     }
 
     suspend fun optimize(
