@@ -52,6 +52,13 @@ class RouteViewModel(
         activeRoute = null
     }
 
+    fun deleteRoute(route: DeliveryRouteEntity) {
+        viewModelScope.launch {
+            repository.deleteRoute(route)
+            if (activeRouteId == route.id) closeRoute()
+        }
+    }
+
     fun setStartLocation(latitude: Double, longitude: Double) {
         val routeId = activeRouteId ?: return
         viewModelScope.launch {
