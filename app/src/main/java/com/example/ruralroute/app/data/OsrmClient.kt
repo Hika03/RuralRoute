@@ -223,34 +223,31 @@ object OsrmClient {
             return total
         }
 
-        // 2-opt per percorso aperto: rimuove deviazioni incrociate e riduce
-        // il tempo di percorrenza, tenendo conto anche dei sensi unici.
+        // 2-opt per percorso aperto: valuta ogni inversione con il costo completo
+        // della matrice (direzioni/sensi unici compresi), poi applica la migliore.
+        // Il costo viene ricalcolato dopo ogni passata per evitare delta cumulativi
+        // imprecisi che possono lasciare la sequenza in un ordine peggiore.
         var bestCost = routeCost(path)
-        repeat(3) {
-            var improved = false
-            loop@ for (i in 0 until path.lastIndex) {
+        var pass = 0
+        while (pass < 30) {
+            var bestCandidate: List<Int>? = null
+            var bestCandidateCost = bestCost
+            for (i in 0 until path.lastIndex) {
                 for (k in i + 1 until path.size) {
-                    val previous = if (i == 0) 0 else path[i - 1]
-                    val first = path[i]
-                    val last = path[k]
-                    val next = if (k + 1 < path.size) path[k + 1] else -1
-
-                    var delta = costs[previous][last] - costs[previous][first]
-                    if (next != -1) delta += costs[first][next] - costs[last][next]
-                    for (edge in i until k) {
-                        delta += costs[path[edge + 1]][path[edge]] -
-                            costs[path[edge]][path[edge + 1]]
-                    }
-
-                    if (delta < -0.5) {
-                        val reversed = path.subList(i, k + 1).reversed()
-                        for (offset in reversed.indices) path[i + offset] = reversed[offset]
-                        bestCost += delta
-                        improved = true
+                    val candidate = path.toMutableList()
+                    candidate.subList(i, k + 1).reverse()
+                    val candidateCost = routeCost(candidate)
+                    if (candidateCost.isFinite() && candidateCost < bestCandidateCost - 0.5) {
+                        bestCandidate = candidate
+                        bestCandidateCost = candidateCost
                     }
                 }
             }
-            if (!improved) return@repeat
+            if (bestCandidate == null) break
+            path.clear()
+            path.addAll(bestCandidate)
+            bestCost = bestCandidateCost
+            pass++
         }
         return path.map { stops[it - 1].first }
     }
