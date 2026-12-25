@@ -13,6 +13,7 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -44,10 +45,12 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
@@ -67,6 +70,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val DarkRouteMapStyle = MapStyleOptions(
+    """[
+      {"elementType":"geometry","stylers":[{"color":"#20252b"}]},
+      {"elementType":"labels.text.fill","stylers":[{"color":"#aeb8c4"}]},
+      {"elementType":"labels.text.stroke","stylers":[{"color":"#20252b"}]},
+      {"featureType":"administrative","elementType":"geometry.stroke","stylers":[{"color":"#3b434c"}]},
+      {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#252b32"}]},
+      {"featureType":"poi","elementType":"geometry","stylers":[{"color":"#2b323a"}]},
+      {"featureType":"poi","elementType":"labels.text.fill","stylers":[{"color":"#9aa7b5"}]},
+      {"featureType":"road","elementType":"geometry","stylers":[{"color":"#38414b"}]},
+      {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1c2228"}]},
+      {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#465361"}]},
+      {"featureType":"transit","elementType":"geometry","stylers":[{"color":"#303841"}]},
+      {"featureType":"water","elementType":"geometry","stylers":[{"color":"#111a24"}]}
+    ]"""
+)
 
 private fun numberedStopMarkerIcon(number: Int, delivered: Boolean): BitmapDescriptor {
     val size = 96
@@ -863,6 +883,7 @@ private fun RouteStopsContent(
                         GoogleMap(
                             modifier = Modifier.fillMaxSize(),
                             cameraPositionState = routeMapCameraState,
+                            properties = MapProperties(mapStyleOptions = if (isSystemInDarkTheme()) DarkRouteMapStyle else null),
                             onMapClick = { point ->
                                 if (isAddingPriorityCircle) {
                                     val nextPriority = (priorityCircles.maxOfOrNull { it.priority } ?: 0) + 1
@@ -1398,6 +1419,7 @@ private fun PriorityCircleEditor(
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraPositionState,
+                properties = MapProperties(mapStyleOptions = if (isSystemInDarkTheme()) DarkRouteMapStyle else null),
                 onMapClick = { point ->
                     if (addingCircle) {
                         val nextPriority = (circles.maxOfOrNull { it.priority } ?: 0) + 1
