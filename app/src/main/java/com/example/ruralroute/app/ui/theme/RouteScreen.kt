@@ -893,6 +893,7 @@ private fun RouteStopsContent(
                                             ?: reverseAddress?.subAdminArea
                                             ?: reverseAddress?.adminArea
                                             ?: "Da identificare"
+                                        pendingDetailsAfterInsertionNumber = stops.maxOfOrNull { it.insertionNumber } ?: 0
                                         routeViewModel.addStop(
                                             addressId = null,
                                             recipientName = "",
