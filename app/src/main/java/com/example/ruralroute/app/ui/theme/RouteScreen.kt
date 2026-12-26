@@ -1175,6 +1175,15 @@ private fun RouteStopsContent(
                                 Text(if (nextStop != null) "Naviga" else "Rientra")
                             }
                         }
+                        // Il rientro è una destinazione disponibile in ogni momento,
+                        // anche se ci sono ancora consegne non completate.
+                        OutlinedButton(
+                            onClick = { integratedNavigationToStart = true },
+                            enabled = route?.startLatitude != null && route.startLongitude != null,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("Rientra a casa · Fermata finale")
+                        }
                         if (optimizationMessage.isNotBlank()) {
                             Text(
                                 optimizationMessage,
@@ -1200,6 +1209,11 @@ private fun RouteStopsContent(
                 temporaryReturnStop = null
                 integratedNavigationStop = stop
                 stopInDetails = null
+            },
+            onAutosaveNotes = { updated ->
+                // Autosalva le note senza chiudere il dialog e senza invalidare
+                // l'ordine ottimizzato: l'utente può continuare a scrivere.
+                routeViewModel.updateStop(updated, invalidateOptimization = false)
             },
             onSave = { updated ->
                 val onlyDeliveryStateChanged =
@@ -1463,6 +1477,7 @@ private fun StopDetailsDialog(
     canNavigate: Boolean,
     onDismiss: () -> Unit,
     onStartIntegratedNavigation: () -> Unit,
+    onAutosaveNotes: (RouteStopEntity) -> Unit,
     onSave: (RouteStopEntity) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1503,8 +1518,11 @@ private fun StopDetailsDialog(
                     ) {
                         Text("$count pacchi", style = MaterialTheme.typography.titleSmall)
                         OutlinedTextField(
-                            notes,
-                            { notes = it },
+                            value = notes,
+                            onValueChange = { newNotes ->
+                                notes = newNotes
+                                onAutosaveNotes(stop.copy(notes = newNotes))
+                            },
                             label = { Text("Note della fermata") },
                             modifier = Modifier.fillMaxWidth()
                         )
