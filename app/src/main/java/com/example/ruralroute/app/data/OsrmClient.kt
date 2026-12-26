@@ -185,7 +185,7 @@ object OsrmClient {
         // Nodo 0 = partenza, 1..N = fermate, ultimo nodo = destinazione finale.
         // Quando il giro è chiuso, il nodo terminale coincide con il deposito.
         val points = listOf(start) + stops.map { it.second } + listOf(endPoint)
-        val coordinates = points.joinToString(";") { "\${it.longitude},\${it.latitude}" }
+        val coordinates = points.joinToString(";") { "${it.longitude},${it.latitude}" }
         val exclude = if (avoidTolls) "&exclude=toll" else ""
         val url = URL(
             "$BASE_URL/table/v1/driving/$coordinates?annotations=duration,distance$exclude"
@@ -282,7 +282,7 @@ object OsrmClient {
         } else {
             listOf(start) + stops.map { it.second } + listOf(endPoint)
         }
-        val coordinates = allPoints.joinToString(";") { "\${it.longitude},\${it.latitude}" }
+        val coordinates = allPoints.joinToString(";") { "${it.longitude},${it.latitude}" }
         val exclude = if (avoidTolls) "&exclude=toll" else ""
         val tripOptions = if (isClosedLoop) {
             "roundtrip=true&source=first"
