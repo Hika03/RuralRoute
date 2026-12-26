@@ -49,7 +49,7 @@ interface RouteDao {
     @Query("""
         SELECT * FROM route_stops
         WHERE routeId = :routeId
-        ORDER BY navigationNumber ASC
+        ORDER BY COALESCE(navigationNumber, insertionNumber) ASC, insertionNumber ASC, id ASC
     """)
     fun getStopsByNavigationOrder(routeId: Long): Flow<List<RouteStopEntity>>
 
