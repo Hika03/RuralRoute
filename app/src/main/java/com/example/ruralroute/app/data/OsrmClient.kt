@@ -144,24 +144,156 @@ object OsrmClient {
         )
     }
 
+    /**
+     * Ottimizza il percorso usando i tempi stradali reali della Table API.
+     * Valuta il tragitto dall'origine al termine scelto (deposito per un giro
+     * completo) e migliora l'ordine con greedy multi-partenza + 2-opt.
+     */
+    suspend fun optimizeByRoadMatrix(
+        start: LatLng,
+        stops: List<Pair<Long, LatLng>>,
+        avoidTolls: Boolean,
+        endPoint: LatLng = start
+    ): List<Long> = withContext(Dispatchers.IO) {
+        require(stops.isNotEmpty()) { "Non ci sono fermate da ottimizzare." }
+        val ordered = mutableListOf<Long>()
+        var cursor = start
+        val batches = stops.chunked(75)
+        for ((batchIndex, batch) in batches.withIndex()) {
+            val batchEndPoint = if (batchIndex == batches.lastIndex) endPoint else cursor
+            val batchOrder = try {
+                optimizeBatchByRoadMatrix(cursor, batch, avoidTolls, batchEndPoint)
+            } catch (matrixError: Exception) {
+                // Il Trip service OSRM è il fallback stradale, con origine e
+                // destinazione esplicite quando il batch deve raggiungere un punto finale.
+                optimize(cursor, batch, avoidTolls, batchEndPoint)
+            }
+            ordered += batchOrder
+            val lastId = batchOrder.lastOrNull()
+            if (lastId != null) cursor = batch.first { it.first == lastId }.second
+        }
+        ordered
+    }
+
+    private fun optimizeBatchByRoadMatrix(
+        start: LatLng,
+        stops: List<Pair<Long, LatLng>>,
+        avoidTolls: Boolean,
+        endPoint: LatLng
+    ): List<Long> {
+        if (stops.size <= 1) return stops.map { it.first }
+        // Nodo 0 = partenza, 1..N = fermate, ultimo nodo = destinazione finale.
+        // Quando il giro è chiuso, il nodo terminale coincide con il deposito.
+        val points = listOf(start) + stops.map { it.second } + listOf(endPoint)
+        val coordinates = points.joinToString(";") { "\${it.longitude},\${it.latitude}" }
+        val exclude = if (avoidTolls) "&exclude=toll" else ""
+        val url = URL(
+            "$BASE_URL/table/v1/driving/$coordinates?annotations=duration,distance$exclude"
+        )
+        val json = getJsonWithFallback(url)
+        val raw = json.getJSONArray("durations")
+        val n = raw.length()
+        if (n != points.size) throw IllegalStateException("Matrice stradale incompleta.")
+        val costs = Array(n) { i ->
+            val row = raw.getJSONArray(i)
+            DoubleArray(n) { j ->
+                if (row.isNull(j)) Double.POSITIVE_INFINITY else row.optDouble(j, Double.POSITIVE_INFINITY)
+            }
+        }
+        val terminalIndex = points.lastIndex
+
+        fun routeCost(candidate: List<Int>): Double {
+            var total = 0.0
+            var previous = 0
+            for (node in candidate) {
+                val leg = costs[previous][node]
+                if (!leg.isFinite()) return Double.POSITIVE_INFINITY
+                total += leg
+                previous = node
+            }
+            val finalLeg = costs[previous][terminalIndex]
+            if (!finalLeg.isFinite()) return Double.POSITIVE_INFINITY
+            return total + finalLeg
+        }
+
+        // Prova ogni fermata come prima scelta: così la soluzione non dipende
+        // soltanto dal vicino più prossimo al deposito.
+        var path = mutableListOf<Int>()
+        var bestCost = Double.POSITIVE_INFINITY
+        for (firstNode in 1..stops.size) {
+            val pending = (1..stops.size).toMutableSet()
+            pending.remove(firstNode)
+            val candidate = mutableListOf(firstNode)
+            var current = firstNode
+            while (pending.isNotEmpty()) {
+                val next = pending.minByOrNull { costs[current][it] }
+                    ?: break
+                if (!costs[current][next].isFinite()) break
+                candidate += next
+                pending.remove(next)
+                current = next
+            }
+            if (candidate.size != stops.size) continue
+            val candidateCost = routeCost(candidate)
+            if (candidateCost.isFinite() && candidateCost < bestCost) {
+                bestCost = candidateCost
+                path = candidate
+            }
+        }
+        if (path.size != stops.size || !bestCost.isFinite()) {
+            throw IllegalStateException("Una o più fermate non sono raggiungibili nel giro completo.")
+        }
+
+        // 2-opt valuta ogni inversione sul costo totale, compreso il tratto
+        // dalla fermata finale alla destinazione (deposito o area successiva).
+        var pass = 0
+        while (pass < 30) {
+            var bestCandidate: List<Int>? = null
+            var bestCandidateCost = bestCost
+            for (i in 0 until path.lastIndex) {
+                for (k in i + 1 until path.size) {
+                    val candidate = path.toMutableList()
+                    candidate.subList(i, k + 1).reverse()
+                    val candidateCost = routeCost(candidate)
+                    if (candidateCost.isFinite() && candidateCost < bestCandidateCost - 0.5) {
+                        bestCandidate = candidate
+                        bestCandidateCost = candidateCost
+                    }
+                }
+            }
+            if (bestCandidate == null) break
+            path = bestCandidate.toMutableList()
+            bestCost = bestCandidateCost
+            pass++
+        }
+        path.map { stops[it - 1].first }
+    }
+
     suspend fun optimize(
         start: LatLng,
         stops: List<Pair<Long, LatLng>>,
-        avoidTolls: Boolean
+        avoidTolls: Boolean,
+        endPoint: LatLng = start
     ): List<Long> = withContext(Dispatchers.IO) {
         require(stops.isNotEmpty()) { "Non ci sono fermate da ottimizzare." }
-        // Include la partenza anche come destinazione finale: OSRM ottimizza
-        // il giro completo, considerando il rientro e le fermate sul percorso.
-        val allPoints = listOf(start) + stops.map { it.second } + listOf(start)
-        val coordinates = allPoints.joinToString(";") { "${it.longitude},${it.latitude}" }
+        val isClosedLoop = endPoint == start
+        val allPoints = if (isClosedLoop) {
+            listOf(start) + stops.map { it.second }
+        } else {
+            listOf(start) + stops.map { it.second } + listOf(endPoint)
+        }
+        val coordinates = allPoints.joinToString(";") { "\${it.longitude},\${it.latitude}" }
         val exclude = if (avoidTolls) "&exclude=toll" else ""
+        val tripOptions = if (isClosedLoop) {
+            "roundtrip=true&source=first"
+        } else {
+            "roundtrip=false&source=first&destination=last"
+        }
         val url = URL(
-            "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=true&source=first&destination=last&overview=false&steps=false$exclude"
+            "$BASE_URL/trip/v1/driving/$coordinates?$tripOptions&overview=false&steps=false$exclude"
         )
         val json = getJsonWithFallback(url)
         val waypoints = json.getJSONArray("waypoints")
-        // Indici input 1..N corrispondono alle consegne; l'ultimo input è
-        // il duplicato del punto di partenza e non deve diventare una fermata.
         val orderedIndexes = stops.indices.map { stopIndex ->
             val inputIndex = stopIndex + 1
             val waypoint = waypoints.getJSONObject(inputIndex)
