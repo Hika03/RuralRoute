@@ -30,6 +30,15 @@ class RouteViewModel(
     var activeRoute by mutableStateOf<DeliveryRouteEntity?>(null)
         private set
 
+    fun deleteRoute(route: DeliveryRouteEntity) {
+        viewModelScope.launch {
+            repository.deleteRoute(route)
+            if (activeRouteId == route.id) {
+                closeRoute()
+            }
+        }
+    }
+
     fun createRoute(name: String, avoidTolls: Boolean = true) {
         if (name.isBlank()) return
 
