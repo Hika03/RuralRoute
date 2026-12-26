@@ -9,7 +9,7 @@ class RouteRepository(private val routeDao: RouteDao) {
         routeDao.getAllRoutes()
 
     fun getStops(routeId: Long): Flow<List<RouteStopEntity>> =
-        routeDao.getStopsByInsertionOrder(routeId)
+        routeDao.getStopsByNavigationOrder(routeId)
 
     fun getCircles(routeId: Long): Flow<List<PriorityCircleEntity>> =
         routeDao.getCirclesByPriority(routeId)
