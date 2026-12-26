@@ -266,7 +266,7 @@ object OsrmClient {
             bestCost = bestCandidateCost
             pass++
         }
-        path.map { stops[it - 1].first }
+        return path.map { stops[it - 1].first }
     }
 
     suspend fun optimize(
