@@ -13,6 +13,7 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -44,10 +45,12 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
@@ -67,6 +70,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val DarkRouteMapStyle = MapStyleOptions(
+    """[
+      {"elementType":"geometry","stylers":[{"color":"#20252b"}]},
+      {"elementType":"labels.text.fill","stylers":[{"color":"#aeb8c4"}]},
+      {"elementType":"labels.text.stroke","stylers":[{"color":"#20252b"}]},
+      {"featureType":"administrative","elementType":"geometry.stroke","stylers":[{"color":"#3b434c"}]},
+      {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#252b32"}]},
+      {"featureType":"poi","elementType":"geometry","stylers":[{"color":"#2b323a"}]},
+      {"featureType":"poi","elementType":"labels.text.fill","stylers":[{"color":"#9aa7b5"}]},
+      {"featureType":"road","elementType":"geometry","stylers":[{"color":"#38414b"}]},
+      {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1c2228"}]},
+      {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#465361"}]},
+      {"featureType":"transit","elementType":"geometry","stylers":[{"color":"#303841"}]},
+      {"featureType":"water","elementType":"geometry","stylers":[{"color":"#111a24"}]}
+    ]"""
+)
 
 private fun numberedStopMarkerIcon(number: Int, delivered: Boolean): BitmapDescriptor {
     val size = 96
@@ -158,10 +178,16 @@ fun RouteScreen(
     var routeName by remember { mutableStateOf("") }
     var isPriorityEditorOpen by remember { mutableStateOf(false) }
     var isNavigationActive by remember { mutableStateOf(false) }
+    var routePendingDeletion by remember { mutableStateOf<DeliveryRouteEntity?>(null) }
 
     Scaffold(
         topBar = {
             if (!isNavigationActive) TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary
+                ),
                 title = {
                     Text(
                         when {
@@ -213,19 +239,50 @@ fun RouteScreen(
                         items(routes, key = { it.id }) { route ->
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                                onClick = { routeViewModel.openRoute(route.id) }
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                             ) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text(route.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        if (route.isConfirmed) "Percorso confermato"
-                                        else if (route.isOptimized) "Percorso ottimizzato"
-                                        else "Da completare"
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).clickable { routeViewModel.openRoute(route.id) }
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Text(route.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            if (route.isConfirmed) "Percorso confermato"
+                                            else if (route.isOptimized) "Percorso ottimizzato"
+                                            else "Da completare"
+                                        )
+                                    }
+                                    TextButton(onClick = { routePendingDeletion = route }) {
+                                        Text("Elimina", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+                routePendingDeletion?.let { routeToDelete ->
+                    AlertDialog(
+                        onDismissRequest = { routePendingDeletion = null },
+                        title = { Text("Eliminare il giro?") },
+                        text = { Text("Il giro «${routeToDelete.name}» e tutte le sue fermate e i cerchi di priorità verranno eliminati. L'archivio permanente non verrà modificato.") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    routeViewModel.deleteRoute(routeToDelete)
+                                    routePendingDeletion = null
+                                }
+                            ) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { routePendingDeletion = null }) { Text("Annulla") }
+                        }
+                    )
                 }
             }
         } else {
@@ -273,7 +330,6 @@ private fun RouteStopsContent(
     var isAddingPriorityCircle by remember { mutableStateOf(false) }
     var showPriorityMenu by remember { mutableStateOf(false) }
     var priorityCircleRadius by remember { mutableFloatStateOf(500f) }
-    var pendingDetailsAfterInsertionNumber by remember { mutableIntStateOf(-1) }
     var notes by remember { mutableStateOf("") }
     var packageCount by remember { mutableStateOf("1") }
     var selectedAddressId by remember { mutableStateOf<Long?>(null) }
@@ -304,20 +360,6 @@ private fun RouteStopsContent(
     LaunchedEffect(isFullScreenSearch) {
         if (isFullScreenSearch) searchFocusRequester.requestFocus()
     }
-
-    LaunchedEffect(stops, pendingDetailsAfterInsertionNumber) {
-        if (pendingDetailsAfterInsertionNumber >= 0) {
-            val newlyAdded = stops.firstOrNull { it.insertionNumber > pendingDetailsAfterInsertionNumber }
-            if (newlyAdded != null) {
-                stopInDetails = newlyAdded
-                focusManager.clearFocus()
-                pendingDetailsAfterInsertionNumber = -1
-                isFullScreenSearch = false
-                isSheetExpanded = true
-            }
-        }
-    }
-
 
     fun readCurrentLocation() {
         try {
@@ -435,7 +477,6 @@ private fun RouteStopsContent(
                     "Questo civico è già presente: fermata ${existing.insertionNumber}. Puoi aggiornare il totale dei pacchi."
                 }
             } else {
-                pendingDetailsAfterInsertionNumber = stops.maxOfOrNull { it.insertionNumber } ?: 0
                 routeViewModel.addStop(
                     addressId = null,
                     recipientName = "",
@@ -568,14 +609,17 @@ private fun RouteStopsContent(
                 val municipalityMatch = parsed.municipality.isNotBlank() &&
                     normalizeAddressPart(address.municipality) == normalizeAddressPart(parsed.municipality)
                 val score = when {
-                    streetMatch && municipalityMatch && numberMatch -> 100
-                    streetMatch && municipalityMatch -> 90
+                    streetMatch && municipalityMatch && numberMatch -> 120
+                    streetMatch && municipalityMatch -> 100
+                    streetMatch && parsed.municipality.isBlank() && numberMatch -> 80
+                    streetMatch && parsed.municipality.isBlank() -> 70
+                    streetMatch -> 60
                     else -> 0
                 }
                 address to score
             }.filter { it.second > 0 }
                 .sortedByDescending { it.second }
-                .take(5)
+                .take(7)
                 .map { it.first }
         }
     }
@@ -605,22 +649,25 @@ private fun RouteStopsContent(
         val typedStreet = parsed.street.trim()
         val typedNumber = parsed.houseNumber.trim()
         val typedMunicipality = parsed.municipality.trim()
-        val exactStreet = typedStreet.isNotBlank() && normalizeAddressPart(typedStreet) == normalizeAddressPart(address.street)
+        val streetMatches = typedStreet.isNotBlank() && sameStreet(typedStreet, address.street)
+        val exactStreet = typedStreet.isNotBlank() &&
+            normalizeAddressPart(typedStreet) == normalizeAddressPart(address.street)
         val exactNumber = typedNumber.isNotBlank() &&
             normalizeAddressPart(typedNumber) == normalizeAddressPart(address.houseNumber.orEmpty())
         val exactMunicipality = typedMunicipality.isNotBlank() &&
             normalizeAddressPart(typedMunicipality) == normalizeAddressPart(address.municipality)
+        val municipalityMatches = typedMunicipality.isBlank() || exactMunicipality
 
-        if (!exactStreet || !exactMunicipality) {
-            message = "Per riutilizzare un indirizzo dell'archivio deve corrispondere la stessa via e lo stesso comune."
+        if (!streetMatches || !municipalityMatches) {
+            message = "Per selezionare un indirizzo dell'archivio, controlla la via e il comune mostrati nel suggerimento."
             return
         }
 
-        // Il civico diverso è un suggerimento valido, ma non autorizza il riuso delle coordinate.
-        val useArchivedCoordinates = exactNumber
+        // Le coordinate salvate vengono riutilizzate soltanto se via, civico e comune sono esatti.
+        val useArchivedCoordinates = exactStreet && exactNumber && exactMunicipality
         val stopStreet = if (useArchivedCoordinates) address.street else typedStreet
         val stopNumber = if (useArchivedCoordinates) address.houseNumber.orEmpty() else typedNumber
-        val stopMunicipality = address.municipality
+        val stopMunicipality = if (typedMunicipality.isBlank()) address.municipality else typedMunicipality
         val latitude = if (useArchivedCoordinates) address.latitude else null
         val longitude = if (useArchivedCoordinates) address.longitude else null
 
@@ -629,7 +676,6 @@ private fun RouteStopsContent(
                 selectStopForPackageUpdate(existing)
                 message = "Fermata ${existing.insertionNumber} già presente. Puoi aggiornare il totale dei pacchi."
             } else {
-                pendingDetailsAfterInsertionNumber = stops.maxOfOrNull { it.insertionNumber } ?: 0
                 routeViewModel.addStop(
                     addressId = if (useArchivedCoordinates) address.id else null,
                     recipientName = "",
@@ -720,6 +766,7 @@ private fun RouteStopsContent(
                             }) { Text("🎙") }
                         },
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
+                        shape = RoundedCornerShape(18.dp),
                         singleLine = true
                     )
                     TextButton(onClick = {
@@ -812,13 +859,15 @@ private fun RouteStopsContent(
                         },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
                             .onFocusChanged { focus -> if (focus.isFocused) isFullScreenSearch = true },
+                        shape = RoundedCornerShape(18.dp),
                         singleLine = true
                     )
 
-                    Box(Modifier.fillMaxWidth().weight(0.52f)) {
+                    Box(Modifier.fillMaxWidth().weight(0.58f)) {
                         GoogleMap(
                             modifier = Modifier.fillMaxSize(),
                             cameraPositionState = routeMapCameraState,
+                            properties = MapProperties(mapStyleOptions = if (isSystemInDarkTheme()) DarkRouteMapStyle else null),
                             onMapClick = { point ->
                                 if (isAddingPriorityCircle) {
                                     val nextPriority = (priorityCircles.maxOfOrNull { it.priority } ?: 0) + 1
@@ -838,7 +887,6 @@ private fun RouteStopsContent(
                             },
                             onMapLongClick = { point ->
                                 if (!isAddingPriorityCircle) {
-                                    pendingDetailsAfterInsertionNumber = stops.maxOfOrNull { it.insertionNumber } ?: 0
                                     message = "Individuo l'indirizzo del punto selezionato…"
                                     coroutineScope.launch {
                                         val reverseAddress = withContext(Dispatchers.IO) {
@@ -988,7 +1036,11 @@ private fun RouteStopsContent(
                         }
                     } else emptyList()
 
-                    Column(Modifier.weight(0.48f).fillMaxWidth()) {
+                    Column(
+                        Modifier.weight(0.42f).fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                            .padding(top = 6.dp)
+                    ) {
                         if (skippedStops.isNotEmpty()) {
                             Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
                                 Text(
@@ -1096,7 +1148,7 @@ private fun RouteStopsContent(
                                     for ((groupIndex, group) in groups.withIndex()) {
                                         val groupOrder = if (group.size > 1) {
                                             try {
-                                                OsrmClient.optimize(
+                                                OsrmClient.optimizeByRoadMatrix(
                                                     currentPoint,
                                                     group,
                                                     avoidTollsSetting
@@ -1155,7 +1207,7 @@ private fun RouteStopsContent(
                                 enabled = !isOptimizingRoute && stops.isNotEmpty(),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(if (isOptimizingRoute) "Ottimizzazione…" else "Ottimizza")
+                                Text(if (isOptimizingRoute) "Calcolo percorso…" else "Ottimizza percorso")
                             }
                             val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
                             Button(
@@ -1172,15 +1224,13 @@ private fun RouteStopsContent(
                                     (nextStop != null || (route.startLatitude != null && route.startLongitude != null)),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(if (nextStop != null) "Naviga" else "Rientra")
+                                Text(if (nextStop != null) "Avvia navigazione" else "Rientra al deposito")
                             }
                         }
-                        // Il rientro è una destinazione disponibile in ogni momento,
-                        // anche se ci sono ancora consegne non completate.
                         OutlinedButton(
                             onClick = { integratedNavigationToStart = true },
                             enabled = route?.startLatitude != null && route.startLongitude != null,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Rientra a casa · Fermata finale")
                         }
@@ -1211,8 +1261,6 @@ private fun RouteStopsContent(
                 stopInDetails = null
             },
             onAutosaveNotes = { updated ->
-                // Autosalva le note senza chiudere il dialog e senza invalidare
-                // l'ordine ottimizzato: l'utente può continuare a scrivere.
                 routeViewModel.updateStop(updated, invalidateOptimization = false)
             },
             onSave = { updated ->
@@ -1363,6 +1411,7 @@ private fun PriorityCircleEditor(
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraPositionState,
+                properties = MapProperties(mapStyleOptions = if (isSystemInDarkTheme()) DarkRouteMapStyle else null),
                 onMapClick = { point ->
                     if (addingCircle) {
                         val nextPriority = (circles.maxOfOrNull { it.priority } ?: 0) + 1
@@ -1518,8 +1567,8 @@ private fun StopDetailsDialog(
                     ) {
                         Text("$count pacchi", style = MaterialTheme.typography.titleSmall)
                         OutlinedTextField(
-                            value = notes,
-                            onValueChange = { newNotes ->
+                            notes,
+                            { newNotes ->
                                 notes = newNotes
                                 onAutosaveNotes(stop.copy(notes = newNotes))
                             },
@@ -1599,13 +1648,21 @@ private fun StopRow(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                stop.isDelivered -> MaterialTheme.colorScheme.surfaceVariant
+                isSkippedWarning -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surface
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (stop.isDelivered) 0.dp else 2.dp),
         onClick = onClick
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "${stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
+                    "${stop.navigationNumber ?: stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
                     style = MaterialTheme.typography.titleSmall
                 )
                 if (isSkippedWarning) Text("⚠", color = Color(0xFFD69E00), style = MaterialTheme.typography.titleMedium)
