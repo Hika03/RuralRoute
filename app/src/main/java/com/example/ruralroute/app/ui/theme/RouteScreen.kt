@@ -1146,12 +1146,29 @@ private fun RouteStopsContent(
                                     val orderedIds = mutableListOf<Long>()
                                     var usedFallbackOptimization = false
                                     for ((groupIndex, group) in groups.withIndex()) {
+                                        // L'ultima area deve terminare al deposito; le aree
+                                        // intermedie puntano verso il punto più vicino dell'area successiva.
+                                        val optimizationEndPoint = if (groupIndex == groups.lastIndex) {
+                                            LatLng(startLat, startLon)
+                                        } else {
+                                            val nextGroup = groups[groupIndex + 1]
+                                            nextGroup.minByOrNull { (_, point) ->
+                                                val distance = FloatArray(1)
+                                                Location.distanceBetween(
+                                                    currentPoint.latitude, currentPoint.longitude,
+                                                    point.latitude, point.longitude,
+                                                    distance
+                                                )
+                                                distance[0]
+                                            }?.second ?: LatLng(startLat, startLon)
+                                        }
                                         val groupOrder = if (group.size > 1) {
                                             try {
                                                 OsrmClient.optimizeByRoadMatrix(
                                                     currentPoint,
                                                     group,
-                                                    avoidTollsSetting
+                                                    avoidTollsSetting,
+                                                    optimizationEndPoint
                                                 )
                                             } catch (_: Exception) {
                                                 // Se il servizio OSRM Trip non risponde o non riesce
