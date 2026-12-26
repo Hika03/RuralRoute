@@ -150,15 +150,20 @@ object OsrmClient {
         avoidTolls: Boolean
     ): List<Long> = withContext(Dispatchers.IO) {
         require(stops.isNotEmpty()) { "Non ci sono fermate da ottimizzare." }
-        val allPoints = listOf(start) + stops.map { it.second }
+        // Include la partenza anche come destinazione finale: OSRM ottimizza
+        // il giro completo, considerando il rientro e le fermate sul percorso.
+        val allPoints = listOf(start) + stops.map { it.second } + listOf(start)
         val coordinates = allPoints.joinToString(";") { "${it.longitude},${it.latitude}" }
         val exclude = if (avoidTolls) "&exclude=toll" else ""
         val url = URL(
-            "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=false&source=first&destination=last&overview=false&steps=false$exclude"
+            "$BASE_URL/trip/v1/driving/$coordinates?roundtrip=true&source=first&destination=last&overview=false&steps=false$exclude"
         )
         val json = getJsonWithFallback(url)
         val waypoints = json.getJSONArray("waypoints")
-        val orderedIndexes = (1 until waypoints.length()).map { inputIndex ->
+        // Indici input 1..N corrispondono alle consegne; l'ultimo input è
+        // il duplicato del punto di partenza e non deve diventare una fermata.
+        val orderedIndexes = stops.indices.map { stopIndex ->
+            val inputIndex = stopIndex + 1
             val waypoint = waypoints.getJSONObject(inputIndex)
             inputIndex to waypoint.getInt("waypoint_index")
         }.sortedBy { it.second }
