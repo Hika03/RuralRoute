@@ -1064,9 +1064,9 @@ private fun RouteStopsContent(
                     Row(
                         modifier = Modifier.fillMaxWidth().height(18.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .pointerInput(maxHeight) {
+                            .pointerInput(mapPaneWeight) {
                                 detectVerticalDragGestures { _, dragAmount ->
-                                    mapPaneWeight = (mapPaneWeight + dragAmount / maxHeight.toPx())
+                                    mapPaneWeight = (mapPaneWeight + dragAmount / size.height.toFloat())
                                         .coerceIn(0.22f, 0.78f)
                                 }
                             },
