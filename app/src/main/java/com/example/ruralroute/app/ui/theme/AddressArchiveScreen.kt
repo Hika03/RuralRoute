@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.ruralroute.app.AddressViewModel
 import com.example.ruralroute.app.data.AddressEntity
+import com.example.ruralroute.app.ui.IntegratedNavigationDialog
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -52,6 +53,7 @@ fun AddressArchiveScreen(
     var showDialog by remember { mutableStateOf(openNewAddressDialog) }
     var selectedAddress by remember { mutableStateOf<AddressEntity?>(null) }
     var addressToDelete by remember { mutableStateOf<AddressEntity?>(null) }
+    var addressForNavigation by remember { mutableStateOf<AddressEntity?>(null) }
 
     val filteredAddresses = addresses.filter {
         it.street.contains(search, ignoreCase = true) ||
@@ -125,6 +127,10 @@ fun AddressArchiveScreen(
                                     TextButton(onClick = { onShowOnMap(address) }) {
                                         Text("Mappa")
                                     }
+                                    TextButton(
+                                        onClick = { addressForNavigation = address },
+                                        enabled = address.latitude != null && address.longitude != null
+                                    ) { Text("Naviga") }
                                     TextButton(onClick = { addressToDelete = address }) {
                                         Text("Elimina", color = MaterialTheme.colorScheme.error)
                                     }
@@ -140,6 +146,17 @@ fun AddressArchiveScreen(
                 }
             }
         }
+    }
+
+    addressForNavigation?.let { address ->
+        IntegratedNavigationDialog(
+            destinationAddress = "${address.street} ${address.houseNumber.orEmpty()}, ${address.municipality}, Italia",
+            destinationLatitude = address.latitude,
+            destinationLongitude = address.longitude,
+            avoidTolls = true,
+            onDelivered = { addressForNavigation = null },
+            onDismiss = { addressForNavigation = null }
+        )
     }
 
     if (showDialog) {

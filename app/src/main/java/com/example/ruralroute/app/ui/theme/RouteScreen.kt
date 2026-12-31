@@ -1063,7 +1063,16 @@ private fun RouteStopsContent(
                                 StopRow(
                                     stop = stop,
                                     isSkippedWarning = isSkippedWarning,
-                                    onClick = { stopInDetails = stop }
+                                    onClick = { stopInDetails = stop },
+                                    onMarkDelivered = {
+                                        if (!stop.isDelivered) {
+                                            routeViewModel.updateStop(
+                                                stop.copy(isDelivered = true, deliveryOutcome = "Consegnato"),
+                                                invalidateOptimization = false
+                                            )
+                                            locallyDeliveredStopIds = locallyDeliveredStopIds + stop.id
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -1320,61 +1329,25 @@ private fun RouteStopsContent(
                 integratedNavigationStop = selected
             },
             onNotDelivered = {
-                routeViewModel.updateStop(
-                    target.copy(isDelivered = false, deliveryOutcome = "Non consegnato"),
-                    invalidateOptimization = false
-                )
-                val resumeStop = temporaryReturnStop
-                if (resumeStop != null) {
-                    temporaryReturnStop = null
-                    officialNavigationStop = resumeStop
-                    integratedNavigationStop = resumeStop
-                } else {
-                    val currentIndex = stops.indexOfFirst { it.id == target.id }
-                    val followingStop = (if (currentIndex >= 0) stops.drop(currentIndex + 1) else emptyList())
-                        .firstOrNull { !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds }
-                        ?: stops.firstOrNull { !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds }
-                    officialNavigationStop = followingStop
-                    integratedNavigationStop = followingStop
-                    if (followingStop == null && route?.startLatitude != null && route.startLongitude != null) {
-                        integratedNavigationToStart = true
-                    }
-                }
-            },
-            onSaveCurrentLocation = { point, street, number, municipality ->
-                addressViewModel.insertAddress(
-                    AddressEntity(
-                        street = street,
-                        houseNumber = number.ifBlank { null },
-                        municipality = municipality,
-                        latitude = point.latitude,
-                        longitude = point.longitude,
-                        isGpsVerified = true
-                    )
-                )
-            },
-            onDelivered = {
-                routeViewModel.updateStop(target.copy(isDelivered = true, deliveryOutcome = "Consegnato"), invalidateOptimization = false)
-                locallyDeliveredStopIds = locallyDeliveredStopIds + target.id
-                val resumeStop = temporaryReturnStop
-                if (resumeStop != null) {
-                    temporaryReturnStop = null
-                    officialNavigationStop = resumeStop
-                    integratedNavigationStop = resumeStop
-                } else {
-                    val currentIndex = stops.indexOfFirst { it.id == target.id }
-                    val afterCurrent = if (currentIndex >= 0) stops.drop(currentIndex + 1) else emptyList()
-                    val followingStop = (afterCurrent + stops).firstOrNull {
-                        !it.isDelivered && it.id != target.id && it.id !in locallyDeliveredStopIds
-                    }
-                    officialNavigationStop = followingStop
-                    integratedNavigationStop = followingStop
-                    if (followingStop == null && route?.startLatitude != null && route.startLongitude != null) {
-                        integratedNavigationToStart = true
-                    }
-                }
-            },
-            onDismiss = { integratedNavigationStop = null }
+            routeViewModel.updateStop(
+                target.copy(isDelivered = false, deliveryOutcome = "Non consegnato"),
+                invalidateOptimization = false
+            )
+            temporaryReturnStop = null
+            integratedNavigationStop = null
+            officialNavigationStop = null
+        },
+        onDelivered = {
+            routeViewModel.updateStop(
+                target.copy(isDelivered = true, deliveryOutcome = "Consegnato"),
+                invalidateOptimization = false
+            )
+            locallyDeliveredStopIds = locallyDeliveredStopIds + target.id
+            temporaryReturnStop = null
+            integratedNavigationStop = null
+            officialNavigationStop = null
+        },
+        onDismiss = { integratedNavigationStop = null }
         )
     }
 
@@ -1661,7 +1634,8 @@ private fun StopDetailsDialog(
 private fun StopRow(
     stop: RouteStopEntity,
     isSkippedWarning: Boolean = false,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onMarkDelivered: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -1678,10 +1652,14 @@ private fun StopRow(
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "${stop.navigationNumber ?: stop.insertionNumber}. ${stop.street} ${stop.houseNumber}",
-                    style = MaterialTheme.typography.titleSmall
-                )
+                TextButton(
+                    onClick = onMarkDelivered,
+                    enabled = !stop.isDelivered,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
+                    Text("${stop.navigationNumber ?: stop.insertionNumber}", style = MaterialTheme.typography.titleSmall)
+                }
+                Text("${stop.street} ${stop.houseNumber}", style = MaterialTheme.typography.titleSmall)
                 if (isSkippedWarning) Text("⚠", color = Color(0xFFD69E00), style = MaterialTheme.typography.titleMedium)
             }
             if (isSkippedWarning) {

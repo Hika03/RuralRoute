@@ -1,5 +1,6 @@
 package com.example.ruralroute.app
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
@@ -37,6 +38,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private data class SharedLocation(val latitude: Double, val longitude: Double)
+    private var sharedLocation by mutableStateOf<SharedLocation?>(null)
+
     private lateinit var addressViewModel: AddressViewModel
     private lateinit var routeViewModel: RouteViewModel
 
@@ -44,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sharedLocation = parseSharedLocation(intent)
         enableEdgeToEdge()
 
         // Inizializza Google Places usando la stessa chiave
@@ -118,6 +123,16 @@ class MainActivity : ComponentActivity() {
                 var pickedLatitude by remember { mutableStateOf<Double?>(null) }
                 var pickedLongitude by remember { mutableStateOf<Double?>(null) }
                 var pickedAccuracy by remember { mutableStateOf<Double?>(null) }
+
+                LaunchedEffect(sharedLocation) {
+                    sharedLocation?.let { location ->
+                        pickedLatitude = location.latitude
+                        pickedLongitude = location.longitude
+                        pickedAccuracy = null
+                        pendingAddressDraft = AddressDraft()
+                        currentScreen = "archive"
+                    }
+                }
 
                 when (currentScreen) {
                     "home" -> HomeScreen(
@@ -216,6 +231,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sharedLocation = parseSharedLocation(intent)
+    }
+
+    private fun parseSharedLocation(intent: Intent?): SharedLocation? {
+        if (intent == null) return null
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        val raw = listOfNotNull(intent.dataString, sharedText).joinToString(" ")
+        val match = Regex("""(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})""").find(raw)
+            ?: return null
+        val latitude = match.groupValues[1].toDoubleOrNull() ?: return null
+        val longitude = match.groupValues[2].toDoubleOrNull() ?: return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        return SharedLocation(latitude, longitude)
     }
 }
 
