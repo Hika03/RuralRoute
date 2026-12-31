@@ -180,6 +180,7 @@ fun RouteScreen(
     var isPriorityEditorOpen by remember { mutableStateOf(false) }
     var isNavigationActive by remember { mutableStateOf(false) }
     var routePendingDeletion by remember { mutableStateOf<DeliveryRouteEntity?>(null) }
+    var returnToStopsAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     Scaffold(
         topBar = {
@@ -203,7 +204,7 @@ fun RouteScreen(
                         if (isPriorityEditorOpen) {
                             isPriorityEditorOpen = false
                         } else if (activeRouteId != null) {
-                            routeViewModel.closeRoute()
+                            returnToStopsAction?.invoke() ?: routeViewModel.closeRoute()
                         } else {
                             onBack()
                         }
@@ -297,6 +298,7 @@ fun RouteScreen(
                 showPriorityEditor = isPriorityEditorOpen,
                 onPriorityEditorChange = { isPriorityEditorOpen = it },
                 onNavigationVisibilityChanged = { isNavigationActive = it },
+                onRegisterReturnToStops = { action -> returnToStopsAction = action },
                 modifier = Modifier.fillMaxSize().then(
                     if (isNavigationActive) Modifier else Modifier.padding(padding)
                 )
@@ -316,6 +318,7 @@ private fun RouteStopsContent(
     showPriorityEditor: Boolean,
     onPriorityEditorChange: (Boolean) -> Unit,
     onNavigationVisibilityChanged: (Boolean) -> Unit,
+    onRegisterReturnToStops: ((() -> Unit) -> Unit),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -330,11 +333,16 @@ private fun RouteStopsContent(
     var isSheetExpanded by remember { mutableStateOf(false) }
     var mapPaneWeight by remember { mutableFloatStateOf(0.42f) }
 
+    val returnToStops = {
+        focusManager.clearFocus()
+        isFullScreenSearch = false
+        isSheetExpanded = true
+    }
+    SideEffect { onRegisterReturnToStops(returnToStops) }
+
     BackHandler {
         if (isFullScreenSearch) {
-            focusManager.clearFocus()
-            isFullScreenSearch = false
-            isSheetExpanded = true
+            returnToStops()
         } else if (showPriorityEditor) {
             onPriorityEditorChange(false)
         } else {
