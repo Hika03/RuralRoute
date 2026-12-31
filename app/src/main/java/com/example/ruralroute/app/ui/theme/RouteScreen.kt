@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -327,6 +328,19 @@ private fun RouteStopsContent(
     var addressInput by remember { mutableStateOf("") }
     var isFullScreenSearch by remember { mutableStateOf(false) }
     var isSheetExpanded by remember { mutableStateOf(false) }
+    var mapPaneWeight by remember { mutableFloatStateOf(0.42f) }
+
+    BackHandler {
+        if (isFullScreenSearch) {
+            focusManager.clearFocus()
+            isFullScreenSearch = false
+            isSheetExpanded = true
+        } else if (showPriorityEditor) {
+            onPriorityEditorChange(false)
+        } else {
+            routeViewModel.closeRoute()
+        }
+    }
     var isAddingPriorityCircle by remember { mutableStateOf(false) }
     var showPriorityMenu by remember { mutableStateOf(false) }
     var priorityCircleRadius by remember { mutableFloatStateOf(500f) }
@@ -745,6 +759,17 @@ private fun RouteStopsContent(
 
             if (isFullScreenSearch) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(onClick = { requestGps() }) { Text("Imposta partenza GPS") }
+                        if (gpsMessage.isNotBlank()) {
+                            Text(gpsMessage, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        }
+                    }
                     OutlinedTextField(
                         value = addressInput,
                         onValueChange = {
@@ -863,7 +888,7 @@ private fun RouteStopsContent(
                         singleLine = true
                     )
 
-                    Box(Modifier.fillMaxWidth().weight(0.58f)) {
+                    Box(Modifier.fillMaxWidth().weight(mapPaneWeight)) {
                         GoogleMap(
                             modifier = Modifier.fillMaxSize(),
                             cameraPositionState = routeMapCameraState,
@@ -1028,6 +1053,25 @@ private fun RouteStopsContent(
                         }
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(18.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .pointerInput(maxHeight) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    mapPaneWeight = (mapPaneWeight + dragAmount / maxHeight.toPx())
+                                        .coerceIn(0.22f, 0.78f)
+                                }
+                            },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            modifier = Modifier.width(58.dp).height(5.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(50)
+                        ) {}
+                    }
+
                     val officialNumber = officialNavigationStop?.let { it.navigationNumber ?: it.insertionNumber }
                     val skippedStops = if (officialNumber != null && temporaryReturnStop == null) {
                         stops.filter { stop ->
@@ -1037,7 +1081,7 @@ private fun RouteStopsContent(
                     } else emptyList()
 
                     Column(
-                        Modifier.weight(0.42f).fillMaxWidth()
+                        Modifier.weight(1f - mapPaneWeight).fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                             .padding(top = 6.dp)
                     ) {
