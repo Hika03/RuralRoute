@@ -4,6 +4,7 @@ package com.example.ruralroute.app.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -39,6 +40,8 @@ fun MapTestScreen(
     onLocationPicked: ((Double, Double, Float?) -> Unit)? = null
 ) {
     val context = LocalContext.current
+
+    BackHandler(onBack = onBack)
 
     val fusedLocationClient = remember {
         LocationServices.getFusedLocationProviderClient(context)
@@ -193,6 +196,7 @@ fun MapTestScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .statusBarsPadding()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
