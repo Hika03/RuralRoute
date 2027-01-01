@@ -123,7 +123,7 @@ class RuralRouteNavigationLayoutDelegate(
         val address = TextView(context).apply {
             text = destinationAddress.substringBefore(",").trim()
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(context, 18f), dp(context, 9f), dp(context, 18f), dp(context, 2f))
