@@ -99,6 +99,19 @@ object OsrmClient {
         }
     }
 
+    suspend fun routeSequence(
+        points: List<LatLng>,
+        avoidTolls: Boolean
+    ): Pair<Double, Double> = withContext(Dispatchers.IO) {
+        require(points.size >= 2) { "Servono almeno partenza e destinazione." }
+        val coordinates = points.joinToString(";") { "${it.longitude},${it.latitude}" }
+        val exclude = if (avoidTolls) "&exclude=toll" else ""
+        val url = URL("$BASE_URL/route/v1/driving/$coordinates?overview=false&steps=false$exclude")
+        val json = getJsonWithFallback(url)
+        val route = json.getJSONArray("routes").getJSONObject(0)
+        route.optDouble("distance", 0.0) to route.optDouble("duration", 0.0)
+    }
+
     suspend fun route(
         origin: LatLng,
         destination: LatLng,
