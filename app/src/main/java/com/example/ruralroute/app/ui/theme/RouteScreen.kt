@@ -333,18 +333,42 @@ private fun RouteStopsContent(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
         if (uri != null) {
-            try {
-                writeRoutePdf(
-                    context = context,
-                    uri = uri,
-                    routeName = route?.name ?: "Giro",
-                    stops = stops,
-                    startLatitude = route?.startLatitude,
-                    startLongitude = route?.startLongitude
-                )
-                pdfExportMessage = "PDF del giro salvato."
-            } catch (error: Exception) {
-                pdfExportMessage = "Impossibile salvare il PDF: ${error.localizedMessage ?: "errore"}"
+            coroutineScope.launch {
+                pdfExportMessage = "Calcolo distanza e durata stradale..."
+                try {
+                    val orderedStops = stops.sortedBy { it.navigationNumber ?: it.insertionNumber }
+                    val startLat = route?.startLatitude
+                    val startLon = route?.startLongitude
+                    val allHaveCoordinates = startLat != null && startLon != null &&
+                        orderedStops.all { it.latitude != null && it.longitude != null }
+                    val routeStats = if (allHaveCoordinates && orderedStops.isNotEmpty()) {
+                        val points = buildList {
+                            add(LatLng(startLat!!, startLon!!))
+                            orderedStops.forEach { add(LatLng(it.latitude!!, it.longitude!!)) }
+                            add(LatLng(startLat, startLon))
+                        }
+                        runCatching { OsrmClient.routeSequence(points, route?.avoidTolls ?: avoidTollsSetting) }.getOrNull()
+                    } else null
+                    withContext(Dispatchers.IO) {
+                        writeRoutePdf(
+                            context = context,
+                            uri = uri,
+                            routeName = route?.name ?: "Giro",
+                            stops = orderedStops,
+                            startLatitude = startLat,
+                            startLongitude = startLon,
+                            routeDistanceMeters = routeStats?.first,
+                            routeDurationSeconds = routeStats?.second
+                        )
+                    }
+                    pdfExportMessage = if (routeStats != null) {
+                        "PDF salvato con distanza e durata stradale."
+                    } else {
+                        "PDF salvato. Distanza e durata non calcolate: verifica le coordinate delle fermate."
+                    }
+                } catch (error: Exception) {
+                    pdfExportMessage = "Impossibile salvare il PDF: ${error.localizedMessage ?: "errore"}"
+                }
             }
         }
     }
@@ -1803,7 +1827,9 @@ private fun writeRoutePdf(
     routeName: String,
     stops: List<RouteStopEntity>,
     startLatitude: Double?,
-    startLongitude: Double?
+    startLongitude: Double?,
+    routeDistanceMeters: Double?,
+    routeDurationSeconds: Double?
 ) {
     val document = PdfDocument()
     val pageWidth = 595
@@ -1813,18 +1839,20 @@ private fun writeRoutePdf(
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textSize = 19f
     }
-    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 10.5f
-    }
-    val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 9f
-    }
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f }
+    val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f }
     val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textSize = 11f
     }
     val date = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ITALY)
         .format(java.util.Date())
+    val durationText = routeDurationSeconds?.let { seconds ->
+        val totalMinutes = (seconds / 60.0).toInt()
+        "${totalMinutes / 60} h ${totalMinutes % 60} min"
+    } ?: "non disponibile"
+    val distanceText = routeDistanceMeters?.let { "%.1f km".format(java.util.Locale.ITALY, it / 1000.0) }
+        ?: "non disponibile"
 
     var pageNumber = 0
     var page: PdfDocument.Page? = null
@@ -1840,14 +1868,19 @@ private fun writeRoutePdf(
         canvas!!.drawText(routeName, margin, y, titlePaint)
         y += 20f
         canvas!!.drawText("Esportato il $date", margin, y, smallPaint)
-        y += 18f
+        y += 16f
         val startText = if (startLatitude != null && startLongitude != null) {
-            "Partenza e rientro GPS: %.5f, %.5f".format(java.util.Locale.US, startLatitude, startLongitude)
-        } else {
-            "Partenza e rientro: posizione GPS non registrata"
-        }
+            "Partenza/rientro GPS: %.6f, %.6f".format(java.util.Locale.US, startLatitude, startLongitude)
+        } else "Partenza/rientro GPS: non registrato"
         canvas!!.drawText(startText, margin, y, smallPaint)
-        y += 22f
+        y += 16f
+        canvas!!.drawText("Distanza stradale stimata: $distanceText", margin, y, headingPaint)
+        y += 15f
+        canvas!!.drawText("Tempo di guida stimato: $durationText", margin, y, headingPaint)
+        y += 15f
+        val coordinateCount = stops.count { it.latitude != null && it.longitude != null }
+        canvas!!.drawText("Fermate: ${stops.size} · Coordinate disponibili: $coordinateCount/${stops.size}", margin, y, smallPaint)
+        y += 17f
         canvas!!.drawLine(margin, y, pageWidth - margin, y, bodyPaint)
         y += 18f
         canvas!!.drawText("FERMATE DEL GIRO", margin, y, headingPaint)
@@ -1863,28 +1896,33 @@ private fun writeRoutePdf(
     try {
         startPage()
         stops.forEach { stop ->
-            if (y > pageHeight - 78f) {
+            if (y > pageHeight - 92f) {
                 finishPage()
                 startPage()
             }
             val number = stop.navigationNumber ?: stop.insertionNumber
             val addressLine = "$number. ${stop.street} ${stop.houseNumber}".trim()
             canvas!!.drawText(addressLine.take(92), margin, y, headingPaint)
-            y += 15f
+            y += 14f
             canvas!!.drawText(
                 "${stop.municipality} · ${stop.packageCount} pacchi · " +
                     if (stop.isDelivered) "CONSEGNATO" else "DA CONSEGNARE",
                 margin + 10f, y, bodyPaint
             )
-            y += 14f
+            y += 13f
+            val coordinates = if (stop.latitude != null && stop.longitude != null) {
+                "GPS: %.6f, %.6f".format(java.util.Locale.US, stop.latitude, stop.longitude)
+            } else "GPS: coordinate non disponibili"
+            canvas!!.drawText(coordinates, margin + 10f, y, smallPaint)
+            y += 12f
             if (stop.notes.isNotBlank()) {
                 canvas!!.drawText("Note: ${stop.notes.replace(Regex("\\s+"), " ").take(105)}", margin + 10f, y, smallPaint)
-                y += 14f
+                y += 13f
             }
-            y += 7f
+            y += 5f
             canvas!!.drawLine(margin, y, pageWidth - margin, y, bodyPaint.apply { alpha = 70 })
             bodyPaint.alpha = 255
-            y += 12f
+            y += 10f
         }
         finishPage()
         context.contentResolver.openOutputStream(uri)?.use { output ->
