@@ -95,5 +95,6 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.places)
     implementation(libs.navigation.sdk)
+    implementation(libs.androidx.constraintlayout)
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 }
