@@ -323,6 +323,7 @@ private fun RouteStopsContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
@@ -414,7 +415,6 @@ private fun RouteStopsContent(
     var integratedNavigationToStart by remember { mutableStateOf(false) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var optimizationMessage by remember { mutableStateOf("") }
-    val coroutineScope = rememberCoroutineScope()
     val fusedLocationClient = remember {
         LocationServices.getFusedLocationProviderClient(context)
     }
