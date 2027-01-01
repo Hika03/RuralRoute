@@ -1127,6 +1127,25 @@ private fun RouteStopsContent(
                                     }
                                 )
                             }
+                            if (route?.startLatitude != null && route.startLongitude != null) {
+                                item(key = "route-start-return") {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                            .clickable { integratedNavigationToStart = true },
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                                    ) {
+                                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("↩", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Partenza · Rientro", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                                Text("Punto di partenza GPS · Fermata finale", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            }
+                                            Text("Avvia", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            }
                         }
                         val deliveredCount = stops.count { it.isDelivered }
                         val remainingCount = stops.size - deliveredCount
@@ -1151,7 +1170,8 @@ private fun RouteStopsContent(
                     val startLat = route?.startLatitude
                     val startLon = route?.startLongitude
                     if (startLat == null || startLon == null) {
-                        optimizationMessage = "Imposta prima il punto di partenza con il GPS."
+                        optimizationMessage = "Acquisisco ora la posizione GPS: attendi la conferma e premi di nuovo Ottimizza percorso."
+                        requestGps()
                     } else {
                         routeViewModel.resetOptimizationStatus()
                         coroutineScope.launch {
@@ -1304,13 +1324,6 @@ private fun RouteStopsContent(
                             ) {
                                 Text(if (nextStop != null) "Avvia navigazione" else "Rientra al deposito")
                             }
-                        }
-                        OutlinedButton(
-                            onClick = { integratedNavigationToStart = true },
-                            enabled = route?.startLatitude != null && route.startLongitude != null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Rientra a casa · Fermata finale")
                         }
                         if (optimizationMessage.isNotBlank()) {
                             Text(
