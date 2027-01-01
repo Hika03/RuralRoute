@@ -53,6 +53,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.ruralroute.app.ui.RuralRouteNavigationLayoutDelegate
 import com.example.ruralroute.app.data.OsrmClient
 import com.example.ruralroute.app.data.RouteStopEntity
 import com.google.android.gms.location.LocationCallback
@@ -239,26 +240,6 @@ fun IntegratedNavigationDialog(
                             onError = { error = it },
                             onStarted = { error = "" },
                             modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-
-                // Mostra l'indirizzo della fermata subito sopra il riquadro ETA di Google Navigation.
-                if (destinationAddress.isNotBlank()) {
-                    val stopAddressLabel = destinationAddress.substringBefore(",").trim()
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, bottom = 132.dp),
-                        color = Color(0xFF080808),
-                        shape = MaterialTheme.shapes.medium,
-                        shadowElevation = 3.dp
-                    ) {
-                        Text(
-                            stopAddressLabel,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1
                         )
                     }
                 }
@@ -499,6 +480,7 @@ private fun NavigationSdkMap(
         modifier = modifier.fillMaxSize(),
         factory = { viewContext ->
             NavigationView(viewContext).also { view ->
+                view.setLayoutDelegate(RuralRouteNavigationLayoutDelegate(destinationAddress))
                 view.onCreate(null)
                 navigationView = view
             }
