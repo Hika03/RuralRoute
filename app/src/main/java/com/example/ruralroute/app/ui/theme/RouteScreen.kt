@@ -8,6 +8,7 @@ import android.location.Geocoder
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
@@ -327,6 +328,26 @@ private fun RouteStopsContent(
     val stops by routeViewModel.getStops(routeId).collectAsState(initial = emptyList())
     val priorityCircles by routeViewModel.getCircles(routeId).collectAsState(initial = emptyList())
     val route = routeViewModel.activeRoute
+    var pdfExportMessage by remember { mutableStateOf("") }
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                writeRoutePdf(
+                    context = context,
+                    uri = uri,
+                    routeName = route?.name ?: "Giro",
+                    stops = stops,
+                    startLatitude = route?.startLatitude,
+                    startLongitude = route?.startLongitude
+                )
+                pdfExportMessage = "PDF del giro salvato."
+            } catch (error: Exception) {
+                pdfExportMessage = "Impossibile salvare il PDF: ${error.localizedMessage ?: "errore"}"
+            }
+        }
+    }
 
     var addressInput by remember { mutableStateOf("") }
     var isFullScreenSearch by remember { mutableStateOf(false) }
@@ -807,14 +828,19 @@ private fun RouteStopsContent(
                         isFullScreenSearch = false
                     }) { Text("← Torna alla mappa") }
 
-                    Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 16.dp)
+                    ) {
                         if (isGoogleSearching) {
-                            Text("Ricerca automatica su Google Places…", style = MaterialTheme.typography.bodySmall)
+                            item { Text("Ricerca automatica su Google Places…", style = MaterialTheme.typography.bodySmall) }
                         }
                         if (archiveSuggestions.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("ARCHIVIO LOCALE", style = MaterialTheme.typography.labelLarge)
-                            archiveSuggestions.forEach { address ->
+                            item {
+                                Spacer(Modifier.height(8.dp))
+                                Text("ARCHIVIO LOCALE", style = MaterialTheme.typography.labelLarge)
+                            }
+                            items(archiveSuggestions, key = { "archive-${it.id}" }) { address ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     onClick = { selectArchiveAddress(address) }
@@ -831,9 +857,11 @@ private fun RouteStopsContent(
                             }
                         }
                         if (googlePredictions.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("RISULTATI GOOGLE", style = MaterialTheme.typography.labelLarge)
-                            googlePredictions.forEach { prediction ->
+                            item {
+                                Spacer(Modifier.height(8.dp))
+                                Text("RISULTATI GOOGLE", style = MaterialTheme.typography.labelLarge)
+                            }
+                            items(googlePredictions, key = { "google-${it.placeId}" }) { prediction ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     onClick = { selectGooglePrediction(prediction) }
@@ -847,9 +875,11 @@ private fun RouteStopsContent(
                             }
                         }
                         if (stopSuggestions.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("GIÀ PRESENTI IN QUESTO GIRO", style = MaterialTheme.typography.labelLarge)
-                            stopSuggestions.forEach { stop ->
+                            item {
+                                Spacer(Modifier.height(8.dp))
+                                Text("GIÀ PRESENTI IN QUESTO GIRO", style = MaterialTheme.typography.labelLarge)
+                            }
+                            items(stopSuggestions, key = { "stop-${it.id}" }) { stop ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     onClick = { selectStopForPackageUpdate(stop) }
@@ -863,7 +893,7 @@ private fun RouteStopsContent(
                             }
                         }
                         if (message.isNotBlank()) {
-                            Text(message, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp))
+                            item { Text(message, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp)) }
                         }
                     }
                 }
@@ -1307,6 +1337,17 @@ private fun RouteStopsContent(
                             ) {
                                 Text(if (isOptimizingRoute) "Calcolo percorso…" else "Ottimizza percorso")
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    val safeName = (route?.name ?: "Giro")
+                                        .replace(Regex("[^A-Za-z0-9._-]+"), "_")
+                                        .trim('_')
+                                        .ifBlank { "Giro" }
+                                    pdfLauncher.launch("${safeName}.pdf")
+                                },
+                                enabled = stops.isNotEmpty(),
+                                modifier = Modifier.weight(0.85f)
+                            ) { Text("PDF") }
                             val nextStop = stops.firstOrNull { !it.isDelivered && it.id !in locallyDeliveredStopIds }
                             Button(
                                 onClick = {
@@ -1324,6 +1365,14 @@ private fun RouteStopsContent(
                             ) {
                                 Text(if (nextStop != null) "Avvia navigazione" else "Rientra al deposito")
                             }
+                        }
+                        if (pdfExportMessage.isNotBlank()) {
+                            Text(
+                                pdfExportMessage,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         if (optimizationMessage.isNotBlank()) {
                             Text(
@@ -1744,5 +1793,104 @@ private fun StopRow(
                 Text("✓ Consegnato", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
         }
+    }
+}
+
+
+private fun writeRoutePdf(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    routeName: String,
+    stops: List<RouteStopEntity>,
+    startLatitude: Double?,
+    startLongitude: Double?
+) {
+    val document = PdfDocument()
+    val pageWidth = 595
+    val pageHeight = 842
+    val margin = 40f
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textSize = 19f
+    }
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 10.5f
+    }
+    val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 9f
+    }
+    val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textSize = 11f
+    }
+    val date = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ITALY)
+        .format(java.util.Date())
+
+    var pageNumber = 0
+    var page: PdfDocument.Page? = null
+    var canvas: android.graphics.Canvas? = null
+    var y = 0f
+
+    fun startPage() {
+        pageNumber++
+        val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+        page = document.startPage(info)
+        canvas = page!!.canvas
+        y = 42f
+        canvas!!.drawText(routeName, margin, y, titlePaint)
+        y += 20f
+        canvas!!.drawText("Esportato il $date", margin, y, smallPaint)
+        y += 18f
+        val startText = if (startLatitude != null && startLongitude != null) {
+            "Partenza e rientro GPS: %.5f, %.5f".format(java.util.Locale.US, startLatitude, startLongitude)
+        } else {
+            "Partenza e rientro: posizione GPS non registrata"
+        }
+        canvas!!.drawText(startText, margin, y, smallPaint)
+        y += 22f
+        canvas!!.drawLine(margin, y, pageWidth - margin, y, bodyPaint)
+        y += 18f
+        canvas!!.drawText("FERMATE DEL GIRO", margin, y, headingPaint)
+        y += 18f
+    }
+
+    fun finishPage() {
+        page?.let { document.finishPage(it) }
+        page = null
+        canvas = null
+    }
+
+    try {
+        startPage()
+        stops.forEach { stop ->
+            if (y > pageHeight - 78f) {
+                finishPage()
+                startPage()
+            }
+            val number = stop.navigationNumber ?: stop.insertionNumber
+            val addressLine = "$number. ${stop.street} ${stop.houseNumber}".trim()
+            canvas!!.drawText(addressLine.take(92), margin, y, headingPaint)
+            y += 15f
+            canvas!!.drawText(
+                "${stop.municipality} · ${stop.packageCount} pacchi · " +
+                    if (stop.isDelivered) "CONSEGNATO" else "DA CONSEGNARE",
+                margin + 10f, y, bodyPaint
+            )
+            y += 14f
+            if (stop.notes.isNotBlank()) {
+                canvas!!.drawText("Note: ${stop.notes.replace(Regex("\\s+"), " ").take(105)}", margin + 10f, y, smallPaint)
+                y += 14f
+            }
+            y += 7f
+            canvas!!.drawLine(margin, y, pageWidth - margin, y, bodyPaint.apply { alpha = 70 })
+            bodyPaint.alpha = 255
+            y += 12f
+        }
+        finishPage()
+        context.contentResolver.openOutputStream(uri)?.use { output ->
+            document.writeTo(output)
+        } ?: throw IllegalStateException("Impossibile aprire il file di destinazione.")
+    } finally {
+        document.close()
     }
 }
